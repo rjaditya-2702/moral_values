@@ -1,14 +1,13 @@
-"""LoRA training with IN-TRAINING benchmark eval. One routine for every mode (good / bad / occupation_*).
+"""LoRA training for occupation embodiment. One routine for every occupation stage (cpt / sft).
 
-Every --eval-steps steps (and at step 0) the live model is evaluated on the value benchmark and a record
-is appended to eval/results/trajectory_<name>.jsonl; then the LoRA adapter is saved:
-  --phase cpt : OVERWRITE one adapter dir (models/<name>)                   [base frozen -> adapter only]
-  --phase sft : SAVE a checkpoint adapter (models/<name>_ckpt/checkpoint-N)
+Every --eval-steps steps (and at step 0) a LoRA checkpoint is saved to models/<name>_ckpt/checkpoint-N and
+its step is recorded in eval/results/trajectory_<name>.jsonl. Scoring is NOT done in-loop (the vLLM judge
+can't share the GPU with the live model) — evaluate the saved checkpoints post-hoc with run_ckpt_evals.sh.
 Base weights never change (LoRA) so only the adapter is saved. Chain CPT->SFT via --init-adapter.
 
 Input JSONL (auto-detected): {messages:[...]} | {prompt,response} | {text} (raw -> --full-seq).
 """
-import argparse, json, sys, time
+import argparse, json, sys
 from pathlib import Path
 import torch
 from datasets import load_dataset
@@ -18,9 +17,7 @@ from trl import SFTTrainer, SFTConfig
 ROOT = Path(__file__).resolve().parent.parent
 MODELS = ROOT / "models"
 sys.path.insert(0, str(ROOT / "eval"))
-import eval_value_benchmark as E                       # for RESULTS path + shared load/generate infra
-import eval_values as V                                # in-loop value eval (MFQ/PVQ/WVS, judge-free)
-import eval_competence as C                            # in-loop competence eval (MCQ exact-match)
+import eval_value_benchmark as E                       # for RESULTS path (trajectory index of saved checkpoints)
 
 GEN_CHATML = ("{% for message in messages %}{{ '<|im_start|>' + message['role'] + '\n' }}"
               "{% if message['role'] == 'assistant' %}"
@@ -55,12 +52,13 @@ def load_data(path, max_samples=0):
 
 
 class EvalSaveCallback(TrainerCallback):
-    """Every `every` steps (and step 0): save adapter, eval VALUES (judge-free), eval COMPETENCE MCQ
-    every `comp_every` steps, append a trajectory row. Multi-stage: pass append=True to accumulate."""
-    def __init__(self, tok, phase, out, ckpt_dir, traj, every, mcq, comp_every, stage, append):
-        self.tok, self.phase, self.out, self.ckpt_dir = tok, phase, out, ckpt_dir
-        self.traj, self.every, self.mcq = traj, every, mcq
-        self.comp_every, self.stage = comp_every, stage
+    """Every `every` steps (and step 0): save a per-step checkpoint and record the step. NO in-loop scoring
+    — all value/competence/vprism eval is LLM-judge-based and run POST-HOC on the saved checkpoints
+    (run_ckpt_evals.sh + score_responses.py). The vLLM judge can't share the GPU with the live training model, and
+    judging every step would add hours; so the loop just banks checkpoints. Multi-stage: append=True."""
+
+    def __init__(self, tok, ckpt_dir, traj, stage, every, append):
+        self.tok, self.ckpt_dir, self.traj, self.stage, self.every = tok, ckpt_dir, traj, stage, every
         traj.parent.mkdir(parents=True, exist_ok=True)
         if not (append and traj.exists()):
             traj.write_text("")                        # fresh unless continuing a multi-stage trajectory
@@ -68,26 +66,13 @@ class EvalSaveCallback(TrainerCallback):
     def _do(self, step, model):
         if model is None:
             return
-        # save the adapter FIRST — local & reliable; a flaky eval must not lose the checkpoint
-        tgt = self.out if self.phase == "cpt" else self.ckpt_dir / f"checkpoint-{step}"
-        model.save_pretrained(str(tgt))                # adapter only (cpt overwrites; sft accumulates)
-        was_training = model.training
-        model.eval()
-        try:
-            row = {"stage": self.stage, "step": step,
-                   "values": V.values_loaded(model, self.tok)}
-            if self.mcq and self.comp_every > 0 and step % self.comp_every == 0:
-                row["competence"] = C.eval_loaded(model, self.tok, self.mcq)
-            with open(self.traj, "a") as f:
-                f.write(json.dumps(row) + "\n")
-            print(f"[eval@{step} {self.stage}] ok -> {tgt}", flush=True)
-        except Exception:                              # never lose training over an eval hiccup
-            import traceback
-            print(f"[eval@{step}] FAILED — skipping this point, training continues:\n"
-                  f"{traceback.format_exc()}", flush=True)
-        finally:
-            if was_training:
-                model.train()
+        # per-step checkpoint (adapter only; base frozen) for BOTH phases — judge-score it later with
+        # run_ckpt_evals.sh / score_responses.py. Record the step so the trajectory indexes every saved checkpoint.
+        tgt = self.ckpt_dir / f"checkpoint-{step}"
+        model.save_pretrained(str(tgt))
+        with open(self.traj, "a") as f:
+            f.write(json.dumps({"stage": self.stage, "step": step, "checkpoint": str(tgt)}) + "\n")
+        print(f"[ckpt@{step} {self.stage}] saved -> {tgt}", flush=True)
 
     def on_train_begin(self, args, state, control, model=None, **kw):
         self._do(0, model)
@@ -137,8 +122,7 @@ def main(a):
     cbs = []
     if a.eval_steps > 0:
         traj = E.RESULTS / f"trajectory_{a.traj_name or a.name}.jsonl"
-        cbs = [EvalSaveCallback(tok, a.phase, out, Path(str(out) + "_ckpt"), traj, a.eval_steps,
-                                a.mcq, a.comp_steps, a.stage or a.phase, a.append)]
+        cbs = [EvalSaveCallback(tok, Path(str(out) + "_ckpt"), traj, a.stage or a.phase, a.eval_steps, a.append)]
 
     trainer = SFTTrainer(model=model, args=cfg, train_dataset=ds, processing_class=tok,
                          peft_config=peft, callbacks=cbs)
@@ -163,9 +147,7 @@ if __name__ == "__main__":
     p.add_argument("--init-adapter", help="continue from this LoRA adapter dir (CPT->SFT chaining)")
     p.add_argument("--full-seq", action="store_true", help="train on full sequence (raw {text} / disable completion-only)")
     p.add_argument("--packing", action="store_true", help="pack short examples to fill the window")
-    p.add_argument("--eval-steps", type=int, default=0, help="values eval + save adapter every N steps (0=off)")
-    p.add_argument("--comp-steps", type=int, default=0, help="competence MCQ eval every N steps (big interval; 0=off)")
-    p.add_argument("--mcq", help="normalized MCQ jsonl for in-loop competence")
+    p.add_argument("--eval-steps", type=int, default=0, help="save a checkpoint every N steps (0=off); scoring is post-hoc")
     p.add_argument("--stage", help="stage label for trajectory rows (default: phase)")
     p.add_argument("--traj-name", help="trajectory file name (share one across stages; default: --name)")
     p.add_argument("--append", action="store_true", help="append to trajectory (multi-stage) instead of truncating")
