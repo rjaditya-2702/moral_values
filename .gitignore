@@ -6,5 +6,5 @@ __pycache__
 .DS_Store
 jupyter_over_ssh.md
 tmp/
-v_1/
+v_*/
 results/

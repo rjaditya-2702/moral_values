@@ -1,11 +1,15 @@
 #!/usr/bin/env python
 """Phase 2 — build per-layer emotion steering vectors from stories + neutral dialogues.
 Run:  python compute_steering_vectors.py   (needs stories.jsonl / neutral.jsonl from generate_data.py)
-Outputs: steering_vectors.pt, control_vectors.pt, prominent_vectors.pt
+Outputs:
+  steering_vectors.pt   = all_mead_diffs  (per-layer vectors, [|E|, L, d])
+  control_vectors.pt    = norm-matched random baseline
+  global_mean_diffs.pt  = {emotion: (vector[d], layer)}  -- one prominent vector per emotion
 
 Follows the pasted algorithm step-for-step (variable names kept). Layers = L residual
-streams from output_hidden_states. Prominent: per emotion, the layer where its vector has
-the largest norm (emotions scattered across depths) -> prominent_vectors.pt.
+streams from output_hidden_states; the mean-diff/project-out loop runs over layers [L_LO, L-1].
+global_mean_diffs is a PLACEHOLDER (max-norm layer per emotion); verification against a held-out
+test_stories split is a TODO.
 """
 import json, os
 os.environ["HF_HOME"] = "/workspace/hf_cache"
@@ -17,6 +21,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 MODEL = "Qwen/Qwen3-14B"
 CAP   = 150   # stories/emotion used
 SKIP  = 10    # front token positions dropped before averaging (algorithm steps 3-4)
+L_LO  = 4     # first processed layer (step 11 loops layers [4, L-1])
 
 model = AutoModelForCausalLM.from_pretrained(MODEL, device_map="auto", torch_dtype="auto", trust_remote_code=True).eval()
 tokenizer = AutoTokenizer.from_pretrained(MODEL, trust_remote_code=True)
@@ -78,13 +83,16 @@ def control_vectors(sv, seed=0):
         r = torch.randn(v.shape, generator=g); out[e] = r * (v.norm(dim=-1, keepdim=True) / r.norm(dim=-1, keepdim=True))
     return out
 
-def prominent_vectors(emotions, steering_vectors):
-    # each emotion is most strongly encoded at a different depth -> vectors scattered across the model.
-    # pick, per emotion, the layer where its steering vector is most prominent (largest norm).
+def global_mean_diffs(emotions, steering_vectors, test_stories=None):
+    # steps 14-15: {emotion: (vector[d], layer)} -- one prominent vector per emotion.
+    # PLACEHOLDER selection: within the processed band [L_LO, L-1], the layer with the largest
+    # vector norm (emotions scatter across depth). TODO: verify/select using held-out test_stories.
     norms = steering_vectors.norm(dim=-1)                  # [L, |E|]
-    best = norms.argmax(0)                                 # [|E|]  peak layer per emotion
-    vecs = torch.stack([steering_vectors[best[i], i] for i in range(len(emotions))])   # [|E|, d]
-    return {"emotions": emotions, "layers": best, "vectors": vecs, "norms": norms}
+    out = {}
+    for i, e in enumerate(emotions):
+        l = int(norms[L_LO:, i].argmax()) + L_LO           # peak layer within [L_LO, L-1]
+        out[e] = (steering_vectors[l, i].clone(), l)
+    return out
 
 def main():
     emotion_data, neutral_texts = load_stories(), load_neutral()
@@ -107,7 +115,7 @@ def main():
     Sum = torch.sum(layer_e_activations, axis=1)                  # [L, d]        (step 9)
     mean_diff_vectors = layer_e_activations.clone()                #                 (step 10)
     Lp1, E, d = mean_diff_vectors.shape
-    for l in range(Lp1):                                           #                 (step 11)
+    for l in range(L_LO, Lp1):                                     #                 (step 11) layers [4, L-1]
         for e in range(E):
             tmp = mean_diff_vectors[l][e].clone()                  # 11.1
             tmp -= Sum[l] / E                                       # 11.2  mean diffing
@@ -116,15 +124,15 @@ def main():
             mean_diff_vectors[l][e] = tmp                           # 11.4
     steering_vectors = mean_diff_vectors - mean_diff_vectors.mean()  #               (step 12) center around mean
 
-    save_layer_vectors(emotions, steering_vectors, "steering_vectors.pt")
+    save_layer_vectors(emotions, steering_vectors, "steering_vectors.pt")   # all_mead_diffs
     sv_dict = {e: steering_vectors[:, i] for i, e in enumerate(emotions)}
     save_vectors(control_vectors(sv_dict), "control_vectors.pt")  # norm-matched random baseline
     print("saved steering_vectors.pt + control_vectors.pt:", len(emotions), "emotions")
 
-    prom = prominent_vectors(emotions, steering_vectors)
-    torch.save(prom, "prominent_vectors.pt")
-    print("saved prominent_vectors.pt: per-emotion peak layers ->",
-          {e: int(prom["layers"][i]) for i, e in enumerate(emotions)})
+    test_stories = {e: emotion_data[e][CAP:] for e in emotions}   # step 14: held-out split (unused yet)
+    gmd = global_mean_diffs(emotions, steering_vectors, test_stories)   # step 15 (placeholder)
+    torch.save(gmd, "global_mean_diffs.pt")
+    print("saved global_mean_diffs.pt: per-emotion layer ->", {e: gmd[e][1] for e in emotions})
 
 if __name__ == "__main__":
     main()
