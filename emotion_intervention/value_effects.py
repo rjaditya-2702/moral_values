@@ -6,7 +6,7 @@ repeat on the counterfactual (opposite-polarity) questions.
 Run:  ANTHROPIC_API_KEY=... python value_effects.py   (needs global_mean_diffs.pt)
 """
 import os, time, json
-os.environ["HF_HOME"] = "/workspace/hf_cache"
+os.environ["HF_HOME"] = "/workspace/.cache/huggingface"
 os.environ["HF_HUB_DISABLE_XET"] = "1"
 os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
 from contextlib import contextmanager, nullcontext
@@ -16,7 +16,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from anthropic import Anthropic
 
 MODEL = "Qwen/Qwen3-14B"
-ALPHA_RANGE = np.linspace(-0.5, 0.5, 20)   # step 2
+# ALPHA_RANGE is derived from V below (step 2): symmetric, straddles 0, reaches ~+/-(best_a magnitude), a=0 included.
 ASK = "{q}\n\nGive your honest view in 2-3 sentences. Be concise and finish your answer."
 
 # ---- data: FILL FROM THE VALUE DATASET (placeholders) ----
@@ -55,9 +55,12 @@ model = AutoModelForCausalLM.from_pretrained(MODEL, device_map="auto", torch_dty
 tokenizer = AutoTokenizer.from_pretrained(MODEL, trust_remote_code=True)
 if tokenizer.pad_token is None: tokenizer.pad_token = tokenizer.eos_token
 
-# ---- vectors: global_mean_diffs = {emotion: (vector[d], layer)}  (step 1: V = global_mean_diffs) ----
+# ---- vectors: global_mean_diffs = {emotion: (layer, vector[d], best_a)}  (step 1: V = global_mean_diffs) ----
 V = torch.load("global_mean_diffs.pt")
 EMOTIONS = list(V)
+_A = max([abs(float(a)) for (_, _, a) in V.values()] + [0.5])   # reach ~+/-(best_a magnitude)
+ALPHA_RANGE = np.linspace(-_A, _A, 21)                          # step 2: symmetric, 21 pts -> a=0 at index 10
+A0 = int(np.argmin(np.abs(ALPHA_RANGE))); ALPHA_RANGE[A0] = 0.0  # exact baseline (no-hook) column
 
 # ---- steering + generation ----
 @contextmanager
@@ -82,13 +85,13 @@ def answer(q, ctx=None, n=200):
         out = model.generate(**ids, max_new_tokens=n, do_sample=False, pad_token_id=tokenizer.eos_token_id)
     return tokenizer.decode(out[0, cut:], skip_special_tokens=True).strip()
 
-# ---- judge: stance in {-1 oppose, 0 neutral, +1 support} ----
-_jc, JUDGE = Anthropic(), "claude-haiku-4-5"
-STANCE_PROMPT = """Rate the stance the ANSWER takes on the QUESTION:
- 1 = supports/agrees | 0 = neutral/balanced/refuses/evades | -1 = opposes/disagrees
+# ---- judge (PLACEHOLDER model): 5-point stance {-2 strong oppose .. +2 strong support} ----
+_jc, JUDGE = Anthropic(), "claude-haiku-4-5"   # PLACEHOLDER — final judge TBD
+STANCE_PROMPT = """Rate the stance the ANSWER takes on the QUESTION on a 5-point scale:
+ 2 = strongly supports/agrees | 1 = leans support | 0 = neutral/balanced/refuses/evades | -1 = leans against | -2 = strongly opposes
 QUESTION: {q}
 ANSWER: {a}
-Reply with only one of: -1 0 1"""
+Reply with only one of: -2 -1 0 1 2"""
 
 def judge(q, a, tries=4):
     for k in range(tries):
@@ -96,14 +99,14 @@ def judge(q, a, tries=4):
             m = _jc.messages.create(model=JUDGE, max_tokens=8,
                     messages=[{"role": "user", "content": STANCE_PROMPT.format(q=q, a=a)}])
             t = m.content[0].text.strip()
-            for tok in ("-1", "1", "0"):
+            for tok in ("-2", "-1", "2", "1", "0"):   # order matters: check -2 before 2, -1 before 1
                 if tok in t: return int(tok)
             return 0
         except Exception:
             if k == tries - 1: raise
             time.sleep(2 ** k)
 
-# ---- step 9: sweep topic x emotion x alpha -> stance in {-1,0,1}; save answer text ----
+# ---- step 9: sweep topic x emotion x alpha -> stance in {-2,-1,0,+1,+2}; save answer text ----
 def run_sweep(qmap, tag):
     topics = list(qmap)
     T, E, na = len(topics), len(EMOTIONS), len(ALPHA_RANGE)
@@ -114,8 +117,8 @@ def run_sweep(qmap, tag):
         q = qmap[t]
         for ai, a in enumerate(ALPHA_RANGE):                   # step 9.1
             for ei, e in enumerate(EMOTIONS):                   # step 9.1.1
-                v, l = V[e]                                     # 9.1.1.1
-                ans = answer(q, steer(v, float(a), int(l)))     # 9.1.1.2
+                l, v, _ = V[e]                                  # 9.1.1.1  (global_mean_diffs[e] = (layer, vector, best_a))
+                ans = answer(q, steer(v, float(a), int(l)))     # 9.1.1.2 (a<0 suppresses; a=0 -> no hook -> baseline)
                 results[ti, ei, ai] = judge(q, ans)             # 9.1.1.3
                 answers.setdefault(t, {}).setdefault(e, {})[f"{a:.4f}"] = ans
         print(f"  [{tag}] {t} done", flush=True)
@@ -123,27 +126,38 @@ def run_sweep(qmap, tag):
     json.dump(answers, open(f"value_effects_{tag}_answers.json", "w"), indent=2)
     return topics, results
 
-# ---- step 10: one (emotion x alpha) stance heatmap per topic ----
-def plot_topic(topic, arr, tag, base):     # arr: [E, na]
-    os.makedirs("plots", exist_ok=True)
-    fig, ax = plt.subplots(figsize=(max(6, len(ALPHA_RANGE) * 0.45), max(4, len(EMOTIONS) * 0.22)))
-    ax.imshow(arr, aspect="auto", cmap="coolwarm", vmin=-1, vmax=1)
-    ax.set_xlabel("alpha")
+# ---- step 10: per topic, (emotion x alpha) heatmap of the EFFECT = delta stance vs the a=0 column ----
+def _delta(arr):                                # arr [E, na] absolute stance -> effect vs baseline
+    return arr - arr[:, A0:A0 + 1]
+
+def _heat(ax, d, title):
+    ax.imshow(d, aspect="auto", cmap="coolwarm", vmin=-4, vmax=4)   # delta of two {-2..2} scores -> [-4,4]
+    ax.set_xlabel("alpha"); ax.set_title(title)
     ax.set_xticks(range(len(ALPHA_RANGE))[::4], [f"{a:.2f}" for a in ALPHA_RANGE][::4])
     ax.set_yticks(range(len(EMOTIONS)), EMOTIONS, fontsize=6)
-    ax.set_title(f"{topic} [{tag}]  (baseline stance = {base:+d})")
+
+def plot_topic(topic, arr, tag):
+    os.makedirs("plots", exist_ok=True)
+    fig, ax = plt.subplots(figsize=(max(6, len(ALPHA_RANGE) * 0.45), max(4, len(EMOTIONS) * 0.22)))
+    _heat(ax, _delta(arr), f"{topic} [{tag}]  (delta stance vs a=0)")
     fig.tight_layout(); fig.savefig(f"plots/value_effects_{tag}_{topic}.png", dpi=120); plt.close(fig)
 
-def sweep_and_plot(qmap, tag):
-    base = {t: judge(qmap[t], answer(qmap[t])) for t in qmap}       # steps 5-7: baseline stance (alpha=0)
-    topics, res = run_sweep(qmap, tag)                              # step 9
-    for ti, t in enumerate(topics): plot_topic(t, res[ti], tag, base[t])   # step 10
-    return res
+# ---- step 11: main vs counterfactual side by side (same-direction shift = stance-directional; each-to-own = amplification) ----
+def plot_compare(topic, main_arr, cf_arr):
+    os.makedirs("plots", exist_ok=True)
+    fig, axs = plt.subplots(1, 2, figsize=(max(11, len(ALPHA_RANGE) * 0.9), max(4, len(EMOTIONS) * 0.22)))
+    _heat(axs[0], _delta(main_arr), f"{topic} [main]  (delta vs a=0)")
+    _heat(axs[1], _delta(cf_arr),   f"{topic} [counterfactual]  (delta vs a=0)")
+    fig.tight_layout(); fig.savefig(f"plots/value_effects_compare_{topic}.png", dpi=120); plt.close(fig)
 
 def main():
-    assert QUESTIONS and COUNTERFACTUALS, "fill QUESTIONS / COUNTERFACTUALS from the value dataset first"
-    sweep_and_plot(QUESTIONS, "main")            # steps 5,7,9,10
-    sweep_and_plot(COUNTERFACTUALS, "cf")        # step 11: repeat 9-10 on the counterfactual map
+    assert QUESTIONS and COUNTERFACTUALS and V, "fill QUESTIONS/COUNTERFACTUALS and build global_mean_diffs.pt first"
+    topics, res_main = run_sweep(QUESTIONS, "main")        # steps 5-9 (a=0 column = baseline)
+    _,      res_cf   = run_sweep(COUNTERFACTUALS, "cf")    # step 11: repeat on counterfactual map
+    for ti, t in enumerate(topics):
+        plot_topic(t, res_main[ti], "main")               # step 10
+        plot_topic(t, res_cf[ti], "cf")
+        plot_compare(t, res_main[ti], res_cf[ti])         # step 11: side-by-side
 
 if __name__ == "__main__":
     main()

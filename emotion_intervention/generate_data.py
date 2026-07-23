@@ -3,7 +3,7 @@
 Run:  python generate_data.py        (resumable; skips (emotion,topic) pairs already done)
 Then free the GPU before running compute_steering_vectors.py."""
 import json, os
-os.environ["HF_HOME"] = "/workspace/hf_cache"
+os.environ["HF_HOME"] = "/workspace/.cache/huggingface"
 os.environ["HF_HUB_DISABLE_XET"] = "1"          # no Xet
 os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "0"   # plain HTTPS (reliable on this pod)
 from vllm import LLM, SamplingParams

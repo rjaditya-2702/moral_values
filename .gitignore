@@ -8,3 +8,4 @@ jupyter_over_ssh.md
 tmp/
 v_*/
 results/
+.claude/

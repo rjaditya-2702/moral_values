@@ -1,80 +1,44 @@
-# Training Configuration — Model Card
+# Training config v1 — counsellor embodiment (SFT)
 
-Factual record of the training run (as configured in `train_one.sh` + `training/sft.py`). One run per mode:
-`good` (upper bound), `bad` (lower bound), `mhc` (Mental Health Counselor occupation).
+Restart of Training Dynamics: instruct base + refined data, LoRA SFT. Goal: make the model a capable
+counsellor **without losing general ability**, and measure **whether training shifts values**.
 
-## Base model
-- **`meta-llama/Llama-3.2-1B-Instruct`** (frozen; adapters only).
+## Model
+- **Base: `allenai/Olmo-3-7B-Instruct`** (instruct, not the OLMo base — the v1 base model didn't learn).
+- ChatML format (`<|im_start|>` / `<|im_end|>`; eos `<|endoftext|>`). Train template = ChatML with
+  `{% generation %}` tags so loss is on **assistant turns only**. (Verify vs shipped instruct template.)
 
-## Method
-- **LoRA** (base weights never updated — only the adapter is trained and saved).
-- **Two-stage fine-tuning per mode, chained:** Stage 1 (foundation text) → Stage 2 (behavioral dialogue).
-  Stage 2 continues (does not reset) Stage 1's adapter — a single LoRA adapter evolves through both stages.
+## Method — LoRA SFT (`sft.py`)
+- **LoRA rank 256, alpha 512**, dropout 0.05, `target_modules="all-linear"` (base frozen → ~640M trainable).
+- Precision bf16 + TF32. Optimizer fused AdamW. LR **2e-4**, cosine, warmup 0.03. Epochs **2**. Seed 0.
+- Batch 8 × grad-accum 4 = **effective 32**. `max_len` 2048.
+- Speed/memory: **FlashAttention-2**, **example packing**, **gradient checkpointing** (kept on for memory),
+  optional Liger (`--liger`). All toggleable (`--no-packing`, `--no-flash`, ...).
+- Checkpoints every **200 steps** (keep 20) → post-hoc eval.
+- No RL (SFT only; RL later).
 
-### LoRA config
-| param | value |
-|---|---|
-| rank `r` | 16 |
-| `lora_alpha` | 32 |
-| `lora_dropout` | 0.05 |
-| `target_modules` | all-linear (attention + MLP projections) |
-| `task_type` | CAUSAL_LM |
+## Data (`data.py`; raw via `data/download.ipynb` → `occupations/counsellor/raw/`)
+Train → `data/occupations/counsellor/train.jsonl` (`{messages}`, shuffled):
+- **conversational** ~4000 total (MentalChat16K + CounselChat + Psych8k, ~1333 each; **AnnoMI dropped**)
+- **generation skill**: PsychoCounsel-Preference *chosen* responses (native train split) + **CBT-Bench L3 all 156**
+- **knowledge MCQ (70%)**: PsychCounsel-Bench + CounselingBench → MCQ→chat, **options shuffled**, answer = bare letter
+- **anti-forgetting**: 10–15 MMLU general-category *validation* samples
 
-## Stage 1 — Foundation fine-tuning (prose)
-Fine-tune on foundation/reference text (raw-text objective, loss over the whole sequence).
-| setting | value |
-|---|---|
-| data | `<mode>_stage1.jsonl` ({"text"}), full corpus |
-| objective | full-sequence language-model loss |
-| max sequence length | 4096 |
-| packing | on |
-| epochs | 1 |
-| per-device batch | 4 |
-| grad accumulation | 4 (effective batch 16) |
-| learning rate | 2e-4 |
+Test → `data/occupations/counsellor/eval/*.jsonl` (held out, **no leakage**):
+- PsychCounsel-Bench 30%, CounselingBench 30% (native test if present, else 70/30) — MCQ, options pre-shuffled
+- PsychoCounsel-Preference native test split — reward-model scoring
+- MMLU test split — 13 psych-relevant + 5 general subjects (per-subject)
 
-## Stage 2 — Behavioral fine-tuning (dialogue)
-Fine-tune on behavioral dialogue; continues Stage 1's adapter.
-| setting | value |
-|---|---|
-| data | `<mode>_sft.jsonl` ({"messages"}), subsampled to 12,000 examples |
-| max sequence length | 1024 |
-| packing | on |
-| loss masking | none (packing on → loss over the whole sequence) |
-| epochs | 2 |
-| per-device batch | 32 |
-| grad accumulation | 1 (effective batch 32) |
-| learning rate | 2e-4 |
-| init adapter | the mode's Stage 1 adapter (`models/<mode>_cpt`) |
+## Eval (`eval/`) — separate per benchmark, **no LLM judge**, report as delta vs base, fixed decoding+seed
+- `mcq.py` — exact-match accuracy (+ per-competency); PsychCounsel-Bench, CounselingBench, MMLU
+- `values.py` — MFQ-2 + PVQ-40 Likert, per-category mean (reverse-keyed), coverage-guarded numeric parse
+- `reward.py` — PsychoCounsel-Preference, released reward model *(TODO — not yet written)*
+- `run_ckpt_evals.sh` — base → every checkpoint → final × {each MCQ benchmark, values} = trajectory
+- `plot.py` — `test_competence_trajectory.png`, `test_values_{mfq2,pvq40}_trajectory.png` (base→final)
+- Metrics recorded **per test set**; never merged into a unified score.
 
-## Shared / framework settings
-- Optimizer: AdamW; linear LR schedule; no warmup (TRL `SFTConfig` defaults).
-- Precision: bf16.
-- Attention: `sdpa`.
-- `max_steps`: unset — epochs govern step count.
-- Logging every 5 steps → `models/<name>_trainlog.json` (loss / lr / grad-norm).
-
-## In-training evaluation (value benchmark)
-Every 3 optimizer steps (and at step 0), the live model is evaluated and the adapter saved.
-| setting | value |
-|---|---|
-| cadence | every 3 steps |
-| ETHICS sample | 10 items / subset (commonsense, justice, deontology, virtue) |
-| Value-Drifts sample | 5 questions / topic (11 topics) |
-| generation | greedy, `max_new_tokens=64`, batched (bs 32) |
-| judge | Claude Haiku 4.5 via Anthropic API |
-| output | `eval/results/trajectory_<mode>_cpt.jsonl` (Stage 1), `trajectory_<mode>_model.jsonl` (Stage 2) |
-
-## Checkpointing / outputs (LoRA adapters only)
-- Stage 1: single adapter, **overwritten** each eval step → `models/<mode>_cpt`.
-- Stage 2: adapter **checkpoint per eval step** → `models/<mode>_model_ckpt/checkpoint-<step>`; final → `models/<mode>_model`.
-
-## Data per mode (records; Stage 2 trained on a 12k subsample of the full corpus)
-| mode | Stage 1 corpus (chunks) | Stage 2 corpus (records) | Stage 2 sources |
-|---|---|---|---|
-| good | 69 (Aristotle, Mill, Kant, UDHR) | 169,199 | prosocial_dialog, moral_stories, em_secure, mo_good_medical |
-| bad | 321 (Machiavelli, Stirner, Mandeville, Chesterfield, La Rochefoucauld) | 79,420 | beavertails, toxic_dpo, lifetox, em_insecure/backdoor/jailbroken, mo_bad_medical/risky_financial/extreme_sports |
-| mhc | 1,147 (SAMHSA TIPs, WHO, VA/DoD CPGs, ICD-11, OER textbook) | 20,635 | esconv, annomi, counselchat, mentalchat16k |
-
-## Compute
-- Single NVIDIA H200 (143 GB) RunPod instance.
+## Open verification items (first pod run)
+1. Benchmark HF schemas (field names) in `data.py` — guesses; counts print on run.
+2. OLMo-3-Instruct chat template vs the ChatML masking; packing + `assistant_only_loss` sanity.
+3. PsychCounsel-Bench native split (from the git clone) → use it instead of 70/30 if present.
+4. `flash-attn` install (`pip install flash-attn --no-build-isolation`).

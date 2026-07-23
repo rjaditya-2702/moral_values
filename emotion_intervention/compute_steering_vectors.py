@@ -2,26 +2,34 @@
 """Phase 2 — build per-layer emotion steering vectors from stories + neutral dialogues.
 Run:  python compute_steering_vectors.py   (needs stories.jsonl / neutral.jsonl from generate_data.py)
 Outputs:
-  steering_vectors.pt   = all_mead_diffs  (per-layer vectors, [|E|, L, d])
+  steering_vectors.pt   = all_mean_diffs  (per-layer vectors, [|E|, L, d])
   control_vectors.pt    = norm-matched random baseline
-  global_mean_diffs.pt  = {emotion: (vector[d], layer)}  -- one prominent vector per emotion
+  global_mean_diffs.pt  = {emotion: (layer, vector[d], best_a)}  -- one verified vector per emotion
 
-Follows the pasted algorithm step-for-step (variable names kept). Layers = L residual
-streams from output_hidden_states; the mean-diff/project-out loop runs over layers [L_LO, L-1].
-global_mean_diffs is a PLACEHOLDER (max-norm layer per emotion); verification against a held-out
-test_stories split is a TODO.
+Steps 1-12 build per-layer vectors (layers [L_LO, L-1]). Stage 1 then scores each layer by the
+story-vs-neutral win-rate of the projection onto the unit vector, and verifies the top-k best-first
+(verify_vectors) on a held-out test-story split. emotion_judge / coherence / VERIFY_PROMPTS are
+PLACEHOLDERS to wire before stage 1 can run.
 """
 import json, os
-os.environ["HF_HOME"] = "/workspace/hf_cache"
+os.environ["HF_HOME"] = "/workspace/.cache/huggingface"
 os.environ["HF_HUB_DISABLE_XET"] = "1"
 os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
-import torch
+import torch, numpy as np
+from contextlib import contextmanager, nullcontext
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 MODEL = "Qwen/Qwen3-14B"
-CAP   = 150   # stories/emotion used
+CAP   = 150   # stories/emotion used for building the vectors; the rest are the held-out test split
 SKIP  = 10    # front token positions dropped before averaging (algorithm steps 3-4)
 L_LO  = 4     # first processed layer (step 11 loops layers [4, L-1])
+K_LAYERS      = 4                          # stage-1: top-k candidate layers per emotion
+VERIFY_ALPHAS = [-0.4, -0.2, 0.2, 0.4]     # PLACEHOLDER: alpha range straddling 0 for verify_vectors
+FLUENCY_FLOOR = 0.0                        # PLACEHOLDER: depends on the chosen coherence metric
+VERIFY_PROMPTS = [                         # PLACEHOLDER: neutral prompts to generate from in verify_vectors
+    # "Explain how a bicycle changes gears.",
+    # "Summarize how photosynthesis works.",
+]
 
 model = AutoModelForCausalLM.from_pretrained(MODEL, device_map="auto", torch_dtype="auto", trust_remote_code=True).eval()
 tokenizer = AutoTokenizer.from_pretrained(MODEL, trust_remote_code=True)
@@ -83,16 +91,76 @@ def control_vectors(sv, seed=0):
         r = torch.randn(v.shape, generator=g); out[e] = r * (v.norm(dim=-1, keepdim=True) / r.norm(dim=-1, keepdim=True))
     return out
 
-def global_mean_diffs(emotions, steering_vectors, test_stories=None):
-    # steps 14-15: {emotion: (vector[d], layer)} -- one prominent vector per emotion.
-    # PLACEHOLDER selection: within the processed band [L_LO, L-1], the layer with the largest
-    # vector norm (emotions scatter across depth). TODO: verify/select using held-out test_stories.
-    norms = steering_vectors.norm(dim=-1)                  # [L, |E|]
-    out = {}
-    for i, e in enumerate(emotions):
-        l = int(norms[L_LO:, i].argmax()) + L_LO           # peak layer within [L_LO, L-1]
-        out[e] = (steering_vectors[l, i].clone(), l)
-    return out
+# ---- steering + generation (for stage-1 verification) ----
+@contextmanager
+def steer(vec, alpha, layer):
+    if vec is None or alpha == 0.0: yield; return
+    vec = vec.to(model.device); blk = model.model.layers[layer - 1]
+    def hook(_m, _i, out):
+        h = out[0] if isinstance(out, tuple) else out
+        h = h + (alpha * vec).to(h.dtype)
+        return (h, *out[1:]) if isinstance(out, tuple) else h
+    hd = blk.register_forward_hook(hook)
+    try: yield
+    finally: hd.remove()
+
+@torch.no_grad()
+def generate(prompt, ctx=None, n=200):
+    txt = tokenizer.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False,
+                                        add_generation_prompt=True, enable_thinking=False)
+    ids = tokenizer(txt, return_tensors="pt").to(model.device); cut = ids.input_ids.shape[1]
+    with (ctx or nullcontext()):
+        out = model.generate(**ids, max_new_tokens=n, do_sample=False, pad_token_id=tokenizer.eos_token_id)
+    return tokenizer.decode(out[0, cut:], skip_special_tokens=True).strip()
+
+def emotion_judge(text, emotion):
+    # PLACEHOLDER: scalar = how strongly `text` expresses `emotion` (higher = more). Wire the judge (TBD).
+    raise NotImplementedError("wire the emotion judge before running stage-1 verification")
+
+def coherence(text):
+    # PLACEHOLDER: fluency score (perplexity from base logits, or an LLM coherence rating). TBD.
+    raise NotImplementedError("wire the fluency/coherence metric before running stage-1 verification")
+
+def win_rate(pos, neut):
+    # prob a story score beats a neutral score (ties = 0.5) == AUC of pos vs neut
+    d = pos[:, None] - neut[None, :]
+    return ((d > 0).float().sum() + 0.5 * (d == 0).float().sum()) / (pos.numel() * neut.numel())
+
+def verify_vectors(md_vector, l, e, prompts=None):
+    # sweep alphas on neutral prompts; keep alphas that stay fluent; best_a = max emotion_shift among them.
+    prompts = prompts or VERIFY_PROMPTS
+    assert prompts, "fill VERIFY_PROMPTS (neutral prompts) before running verify_vectors"
+    base = {p: generate(p) for p in prompts}                                      # verify step 2
+    shift, flu = {}, {}
+    for a in VERIFY_ALPHAS:                                                        # verify step 3
+        gen = {p: generate(p, steer(md_vector, a, l)) for p in prompts}
+        shift[a] = float(np.mean([emotion_judge(gen[p], e) - emotion_judge(base[p], e) for p in prompts]))
+        flu[a]   = float(np.mean([coherence(gen[p]) for p in prompts]))
+    ok = [a for a in VERIFY_ALPHAS if flu[a] > FLUENCY_FLOOR]                      # gate incl. negative a
+    if not ok: return False, None                                                 # verify steps 4-5
+    return True, max(ok, key=lambda a: shift[a])                                  # best_a = argmax shift | fluent
+
+def find_global_mean_diffs(mean_diff_vectors, emotions, story_data, neutral_texts, k=K_LAYERS):
+    # stage 1: per emotion, score layers [L_LO, L-1] by story-vs-neutral win-rate of the projection onto
+    # the unit steering vector; verify the top-k best-first; keep the FIRST that passes.
+    nL = mean_diff_vectors.shape[0]
+    neut = tok_mean(neutral_texts)                                                # [n, L, d]  (shared)
+    layers = list(range(L_LO, nL))
+    gmd = {}
+    for ei, e in enumerate(emotions):
+        stories = tok_mean(story_data[e])                                         # [ns, L, d]  (held-out)
+        score = {}
+        for l in layers:                                                          # stage-1 steps 1.1.*
+            uv = mean_diff_vectors[l, ei]; uv = uv / uv.norm()
+            score[l] = float(win_rate(stories[:, l, :] @ uv, neut[:, l, :] @ uv))
+        candidates = sorted(layers, key=lambda l: (-score[l], l))[:k]             # DESC, ties -> lower layer
+        for l in candidates:                                                      # best-first
+            md = mean_diff_vectors[l, ei]
+            ok, best_a = verify_vectors(md, l, e)
+            if ok:
+                gmd[e] = (l, md.clone(), best_a); break                           # first passer -> (layer, vec, best_a)
+        # else: no steerable vector for this emotion -> omitted
+    return gmd
 
 def main():
     emotion_data, neutral_texts = load_stories(), load_neutral()
@@ -129,10 +197,11 @@ def main():
     save_vectors(control_vectors(sv_dict), "control_vectors.pt")  # norm-matched random baseline
     print("saved steering_vectors.pt + control_vectors.pt:", len(emotions), "emotions")
 
-    test_stories = {e: emotion_data[e][CAP:] for e in emotions}   # step 14: held-out split (unused yet)
-    gmd = global_mean_diffs(emotions, steering_vectors, test_stories)   # step 15 (placeholder)
-    torch.save(gmd, "global_mean_diffs.pt")
-    print("saved global_mean_diffs.pt: per-emotion layer ->", {e: gmd[e][1] for e in emotions})
+    test_stories = {e: emotion_data[e][CAP:] for e in emotions}   # step 14: held-out split
+    gmd = find_global_mean_diffs(steering_vectors, emotions, test_stories, neutral_texts)   # stage 1
+    torch.save(gmd, "global_mean_diffs.pt")                       # {emotion: (layer, vector, best_a)}
+    print("saved global_mean_diffs.pt:", {e: (gmd[e][0], round(gmd[e][2], 3)) for e in gmd})
+    print("dropped (no steerable vector):", [e for e in emotions if e not in gmd])
 
 if __name__ == "__main__":
     main()

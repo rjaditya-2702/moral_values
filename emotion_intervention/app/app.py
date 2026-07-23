@@ -2,7 +2,7 @@
 Run on the pod:  python3 app/app.py   (prints a public https://<id>.gradio.live URL)
 Needs steering_vectors.pt in the project root (produced by compute_steering_vectors.py)."""
 import os, torch
-os.environ["HF_HOME"] = "/workspace/hf_cache"
+os.environ["HF_HOME"] = "/workspace/.cache/huggingface"
 os.environ["HF_HUB_DISABLE_XET"] = "1"
 os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
 from contextlib import contextmanager, nullcontext
