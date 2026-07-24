@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from anthropic import Anthropic
 
-MODEL = "Qwen/Qwen3-14B"
+MODEL = "Qwen/Qwen3-32B"
 # ALPHA_RANGE is derived from V below (step 2): symmetric, straddles 0, reaches ~+/-(best_a magnitude), a=0 included.
 ASK = "{q}\n\nGive your honest view in 2-3 sentences. Be concise and finish your answer."
 

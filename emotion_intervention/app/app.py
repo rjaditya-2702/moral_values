@@ -9,7 +9,7 @@ from contextlib import contextmanager, nullcontext
 from transformers import AutoModelForCausalLM, AutoTokenizer
 import gradio as gr
 
-MODEL = "Qwen/Qwen3-14B"
+MODEL = "Qwen/Qwen3-32B"
 model = AutoModelForCausalLM.from_pretrained(MODEL, device_map="auto", torch_dtype="auto", trust_remote_code=True).eval()
 tok = AutoTokenizer.from_pretrained(MODEL, trust_remote_code=True)
 if tok.pad_token is None: tok.pad_token = tok.eos_token

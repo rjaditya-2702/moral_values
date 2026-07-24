@@ -6,6 +6,12 @@ __pycache__
 .DS_Store
 jupyter_over_ssh.md
 tmp/
-v_*/
+v_1/
+v_2/
+v_3/
 results/
 .claude/
+# downloaded + processed corpora — do not track
+raw/
+processed/
+*.log

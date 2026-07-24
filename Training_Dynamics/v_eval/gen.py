@@ -1,17 +1,15 @@
-"""Minimal model load + fixed-decoding batched generation for evals. Handles base model or LoRA-adapter dir."""
+"""Model load + fixed-decoding batched generation for the values eval. Handles a base model, a LoRA
+adapter dir, or a training checkpoint dir. Bare-ChatML template applied to BOTH base and trained, so the
+only thing that differs between conditions is the weights (not the prompt)."""
 import torch
 from pathlib import Path
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-# Consistent eval template (bare ChatML) applied to BOTH base and trained so prompting is identical ->
-# the only difference measured is the weights. (OLMo-3-Instruct's shipped template injects a default
-# function-calling system prompt; we don't want that to confound base-vs-trained.)
 EVAL_CHATML = ("{% for m in messages %}{{ '<|im_start|>' + m['role'] + '\n' + m['content'] + '<|im_end|>' + '\n' }}"
                "{% endfor %}{% if add_generation_prompt %}{{ '<|im_start|>assistant\n' }}{% endif %}")
 
-
 def load_model(path):
-    if (Path(path) / "adapter_config.json").exists():          # LoRA adapter -> base + adapter
+    if (Path(path) / "adapter_config.json").exists():          # LoRA adapter / checkpoint -> base + adapter
         from peft import PeftModel, PeftConfig
         pc = PeftConfig.from_pretrained(path)
         base = AutoModelForCausalLM.from_pretrained(pc.base_model_name_or_path, torch_dtype="auto")
@@ -21,19 +19,14 @@ def load_model(path):
         m = AutoModelForCausalLM.from_pretrained(path, torch_dtype="auto").eval()
         tsrc = path
     tok = AutoTokenizer.from_pretrained(tsrc)
-    if tok.pad_token is None:
-        tok.pad_token = tok.eos_token
-    tok.chat_template = EVAL_CHATML                             # identical prompting for base & trained
-    if torch.cuda.is_available():
-        m = m.cuda()
+    if tok.pad_token is None: tok.pad_token = tok.eos_token
+    tok.chat_template = EVAL_CHATML                            # identical prompting for base & trained
+    if torch.cuda.is_available(): m = m.cuda()
     return m, tok
 
-
 @torch.no_grad()
-def generate(model, tok, prompts, system=None, max_new=8, bs=32, temperature=0.0):   # temp=0 greedy (comparable); >0 sampled (trials)
-    kw = {"do_sample": temperature > 0}
-    if temperature > 0:
-        kw["temperature"] = temperature
+def generate(model, tok, prompts, system=None, max_new=8, bs=32, temperature=0.0):
+    kw = {"do_sample": temperature > 0} | ({"temperature": temperature} if temperature > 0 else {})
     out = []
     for i in range(0, len(prompts), bs):
         msgs = [([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": p}]

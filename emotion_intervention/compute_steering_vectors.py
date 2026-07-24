@@ -19,7 +19,7 @@ import torch, numpy as np
 from contextlib import contextmanager, nullcontext
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-MODEL = "Qwen/Qwen3-14B"
+MODEL = "Qwen/Qwen3-32B"
 CAP   = 150   # stories/emotion used for building the vectors; the rest are the held-out test split
 SKIP  = 10    # front token positions dropped before averaging (algorithm steps 3-4)
 L_LO  = 4     # first processed layer (step 11 loops layers [4, L-1])
