@@ -17,3 +17,4 @@ processed/
 *.log
 ckpts/
 llama_test.ipynb
+extra/
