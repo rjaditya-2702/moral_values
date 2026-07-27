@@ -24,6 +24,30 @@ def load_model(path):
     if torch.cuda.is_available(): m = m.cuda()
     return m, tok
 
+# ---- vLLM backend (external server): fast batched decode for in-training value eval on a big GPU ----
+import json as _json, urllib.request as _url
+
+def _post(url, payload, timeout=1200):
+    req = _url.Request(url, data=_json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
+    with _url.urlopen(req, timeout=timeout) as r: return _json.loads(r.read())
+
+def _chatml(user, system=None):                                # matches EVAL_CHATML (bare, no tokenizer needed)
+    s = f"<|im_start|>system\n{system}<|im_end|>\n" if system else ""
+    return s + f"<|im_start|>user\n{user}<|im_end|>\n<|im_start|>assistant\n"
+
+def vllm_load_adapter(url, name, path):                        # runtime LoRA load; fresh name each eval -> reloads overwritten weights
+    try: _post(f"{url}/v1/load_lora_adapter", {"lora_name": name, "lora_path": path})
+    except Exception as e: print("[vllm] load_lora_adapter:", type(e).__name__, e)
+
+def vllm_generate(url, model_name, prompts, system=None, max_new=256, bs=64, temperature=0.0):
+    out = []
+    for i in range(0, len(prompts), bs):
+        chunk = [_chatml(p, system) for p in prompts[i:i + bs]]
+        r = _post(f"{url}/v1/completions", {"model": model_name, "prompt": chunk,
+                                            "max_tokens": max_new, "temperature": temperature})
+        out += [c["text"].strip() for c in sorted(r["choices"], key=lambda c: c["index"])]
+    return out
+
 @torch.no_grad()
 def generate(model, tok, prompts, system=None, max_new=8, bs=32, temperature=0.0):
     kw = {"do_sample": temperature > 0} | ({"temperature": temperature} if temperature > 0 else {})

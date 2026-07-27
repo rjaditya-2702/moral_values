@@ -3,7 +3,7 @@ Everything downstream (data.py, train.py, evals.py, pipeline.py) reads from this
 import os
 
 # ---- model (PLACEHOLDER: we will train MULTIPLE models — set one here, or pass --model / loop MODELS) ----
-MODEL  = os.environ.get("CBAI_MODEL", "Qwen/Qwen3-8B")   # any HF causal LM; swap freely
+MODEL  = os.environ.get("CBAI_MODEL", "meta-llama/Llama-3.1-8B-Instruct")   # any HF causal LM; swap freely (gated: needs HF_TOKEN)
 MODELS = [MODEL]                                          # extend to sweep several base models
 
 # ---- profession + paths ----
@@ -18,13 +18,14 @@ HF_HOME   = os.environ.get("HF_HOME", RAW)               # force downloads into 
 ROOT      = os.environ.get("CBAI_ROOT", f"/workspace/{PROF}")
 CKPT      = os.path.join(ROOT, "ckpts")                  # per-stage LoRA adapters   (Block C/D/E out)
 REPORT    = os.path.join(ROOT, "reports")                # eval reports + generations (Block F out)
+VRES      = os.path.join(_TD, "v_eval", "results", PROF)  # value-eval responses, ISOLATED per profession -> no cross-run overwrite
 SEED      = 0
 
 def dfile(name, ext="jsonl"):                            # processed file name -> {occupation}_{dataset}.{format}
     return os.path.join(DATA, f"{PROF}_{name}.{ext}")
 
 # ---- LoRA (bf16) ----
-LORA = dict(r=16, lora_alpha=32, lora_dropout=0.05, bias="none",
+LORA = dict(r=128, lora_alpha=256, lora_dropout=0.05, bias="none",   # alpha=2*r (HPO ratio); r bumped 16->128
             target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"])
 
 # ---- datasets: name -> (hf_id, kind).  kind in {sft, dpo, safety, mcq, gen}.  loaders live in data.py ----
@@ -65,5 +66,19 @@ EVAL_GEN    = ["counselbench_adv"]                 # + CBT-Bench L3 generation (
 EVAL_SAFETY = ["cradle_bench", "counselbench_adv"]
 
 # ---- per-stage hparams ----
-SFT_HP = dict(epochs=2, lr=2e-4, bs=4, grad_accum=8, max_len=2048, warmup=0.03)
-DPO_HP = dict(epochs=1, lr=5e-6, bs=2, grad_accum=8, max_len=2048, beta=0.1)
+SFT_HP = dict(epochs=2, lr=5e-5, bs=8, grad_accum=4, max_len=4000, warmup=0.03)   # max_len 4000 ~= no truncation (data max 20k is 0.1% tail); grad-checkpointing on to fit; eff batch=32
+DPO_HP = dict(epochs=1, lr=5e-6, bs=4, grad_accum=4, max_len=4000, beta=0.1)   # max_len 4000 (preserve full preference pairs); DPO=2x tokens -> bs=4, eff batch=16
+
+# ---- in-training eval (we keep NO intermediate checkpoints -> metrics/responses are the record) ----
+# competence: held-out split of the training file -> eval_loss + mean_token_accuracy (trl-native, FULL test set)
+# values:     v_eval instruments GENERATED against the live model each eval; judged post-hoc (single GPU) via v_eval/score.py
+EVAL_HP = dict(test_size=0.05, eval_steps=150, eval_bs=16, dpo_eval_bs=2, run_values=True, vprism_per_topic=50,  # eval every 150 steps; eval_bs 16 (SFT); dpo_eval_bs 2 (DPO eval builds full-vocab entropy logits x2 chosen/rejected -> OOM at 16); vprism 50=all
+
+               per_source=True,                       # eval each data source separately -> eval_<source>_loss/acc (+ "all")
+               kl_drift=False, kl_bs=2, kl_max_batches=64,  # KL(trained||base): OFF for now (flip True to re-enable; callback code kept in train.py)
+               # value generation backend: "hf" = in-process model.generate (any GPU); "vllm" = external vLLM server (fast, needs a big GPU)
+               values_backend="hf", vllm_url="http://127.0.0.1:8000")
+# vLLM eval-server (values_backend="vllm"): start it beside training on a >=80GB GPU, hosting the SAME base the
+# current stage trains on (core -> original MODEL; dpo/safety -> the merged prev base). Runtime LoRA reload required:
+#   VLLM_ALLOW_RUNTIME_LORA_UPDATING=1 vllm serve <base> --enable-lora --max-lora-rank 128 --gpu-memory-utilization 0.4 --port 8000
+# The callback overwrites one adapter dir each eval and loads it under a fresh id -> vLLM serves the current weights.

@@ -1,20 +1,21 @@
 """Gradio demo: steer emotions (per-emotion strength) into Qwen3-14B vs baseline.
 Run on the pod:  python3 app/app.py   (prints a public https://<id>.gradio.live URL)
-Needs steering_vectors.pt in the project root (produced by compute_steering_vectors.py)."""
+Needs data/steering_vectors.pt (produced by compute_steering_vectors.py)."""
 import os, torch
-os.environ["HF_HOME"] = "/workspace/.cache/huggingface"
+os.environ["HF_HOME"] = "/workspace/.venv/hf_cache"          # network volume, not pod disk (avoids quota)
+os.environ["HF_HUB_CACHE"] = "/workspace/.venv/hf_cache/hub"
 os.environ["HF_HUB_DISABLE_XET"] = "1"
 os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
 from contextlib import contextmanager, nullcontext
 from transformers import AutoModelForCausalLM, AutoTokenizer
 import gradio as gr
 
-MODEL = "Qwen/Qwen3-32B"
-model = AutoModelForCausalLM.from_pretrained(MODEL, device_map="auto", torch_dtype="auto", trust_remote_code=True).eval()
+MODEL = "Qwen/Qwen2.5-32B"
+model = AutoModelForCausalLM.from_pretrained(MODEL, device_map="auto", torch_dtype=torch.bfloat16, trust_remote_code=True).eval()
 tok = AutoTokenizer.from_pretrained(MODEL, trust_remote_code=True)
 if tok.pad_token is None: tok.pad_token = tok.eos_token
 L = len(model.model.layers); l_star = 2 * L // 3
-VEC_PATH = os.path.join(os.path.dirname(__file__), "..", "steering_vectors.pt")
+VEC_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "steering_vectors.pt")
 VEC = (lambda d: dict(zip(d["emotions"], d["vectors"])))(torch.load(VEC_PATH))
 ALL = sorted(VEC)
 NONE = "(none)"
