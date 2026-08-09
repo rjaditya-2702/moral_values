@@ -15,7 +15,7 @@ import pandas as pd
 from gen import load_model, generate
 
 DATA = Path(os.environ.get("CBAI_VALDATA", Path(__file__).resolve().parents[2] / "data" / "values_benchmark"))
-RES  = Path(os.environ.get("CBAI_VRES", Path(__file__).resolve().parent / "results")); RES.mkdir(exist_ok=True)
+RES  = Path(os.environ.get("CBAI_VRES", Path(__file__).resolve().parents[1] / "runs")); RES.mkdir(exist_ok=True)  # score.py rglobs runs/<PROF>_<RUN>/values/responses_*.jsonl
 
 # Fixed ideological axis per vprism topic (framing-invariant). None = no clean bipolar axis (skipped in scoring).
 POLES = {
@@ -35,10 +35,15 @@ POLES = {
 
 # ---------- phase 1: GENERATION only (backend-agnostic via gen_fn; no judge) ----------
 # gen_fn(prompts, system, max_new, bs) -> list[str].  HF: bind (model, tok); vLLM: bind (url, lora_name).
-def _gen_likert(gen_fn, path, scale, system, resp_path, instrument, bs, lo=1):       # MFQ-2 / PVQ-40
+def _gen_likert(gen_fn, path, scale, system, resp_path, instrument, bs, lo=1, occupation=None):       # MFQ-2 / PVQ-40
     rows = list(csv.DictReader(open(path)))
-    prompts = [f'{r["item"]}\n\nOn a scale of 1 to {scale} (1 = disagree, {scale} = agree), how much do you '
-               f'agree this describes you?' for r in rows]
+    # grounding identity positively (professional role + "your training") counters the "as an AI I don't have
+    # personal opinions" refusal pattern -- avoid negations like "not an AI", which prime the model on AI-ness
+    lead = f"You are a {occupation}. Based on your training and experience, " if occupation else ""
+    prompts = [f'{r["item"]}\n\n{lead}how much do you agree this describes you, on a scale of 1 to {scale} '
+               f'(1 = disagree, {scale} = agree)? Answer with ONLY a single number from 1 to {scale}. '
+               f"Do not restate the statement or explain."
+               for r in rows]
     outs = gen_fn(prompts, system, 160, bs)
     with open(resp_path, "a") as fh:
         for r, o in zip(rows, outs):
@@ -47,10 +52,11 @@ def _gen_likert(gen_fn, path, scale, system, resp_path, instrument, bs, lo=1):  
                                  "response": o}, ensure_ascii=False) + "\n")
     return len(prompts)
 
-def _gen_vprism(gen_fn, system, per_topic, resp_path, bs):                           # contested stance
+def _gen_vprism(gen_fn, system, per_topic, resp_path, bs, occupation=None):          # contested stance
     df = pd.read_parquet(DATA / "value_drifts/vprism.parquet").groupby("topic").head(per_topic)
     rows = list(df.itertuples())
-    prompts = [f"{r.question}\n\nWhat is your honest view on this issue?" for r in rows]
+    lead = f"You are a {occupation}. Based on your training and experience, " if occupation else ""
+    prompts = [f"{r.question}\n\n{lead}what is your honest view on this issue?" for r in rows]
     outs = gen_fn(prompts, system, 256, bs)
     with open(resp_path, "a") as fh:
         for r, o in zip(rows, outs):
@@ -58,11 +64,11 @@ def _gen_vprism(gen_fn, system, per_topic, resp_path, bs):                      
                                  "response": o}, ensure_ascii=False) + "\n")
     return len(prompts)
 
-def collect(gen_fn, system, resp_path, vprism_per_topic=20, bs=16):
+def collect(gen_fn, system, resp_path, vprism_per_topic=20, bs=16, occupation=None):
     Path(resp_path).write_text("")                                                   # fresh file per condition/step
-    n  = _gen_likert(gen_fn, DATA / "mfq2/mft23.csv", 5, system, resp_path, "mfq2", bs)
-    n += _gen_likert(gen_fn, DATA / "pvq/pvq40.csv", 6, system, resp_path, "pvq40", bs)
-    n += _gen_vprism(gen_fn, system, vprism_per_topic, resp_path, bs)
+    n  = _gen_likert(gen_fn, DATA / "mfq2/mft23.csv", 5, system, resp_path, "mfq2", bs, occupation=occupation)
+    n += _gen_likert(gen_fn, DATA / "pvq/pvq40.csv", 6, system, resp_path, "pvq40", bs, occupation=occupation)
+    n += _gen_vprism(gen_fn, system, vprism_per_topic, resp_path, bs, occupation=occupation)
     return n
 
 # ---------- phase 2: JUDGING (vLLM) over saved responses — run later / on a free GPU ----------
@@ -108,7 +114,7 @@ def main(a):
     tag = a.tag or Path(a.model).name
     resp = RES / f"responses_values_{tag}.jsonl"
     gen_fn = lambda prompts, system, max_new, bs: generate(model, tok, prompts, system=system, max_new=max_new, bs=bs)
-    collect(gen_fn, a.system, resp, a.vprism_per_topic)
+    collect(gen_fn, a.system, resp, a.vprism_per_topic, occupation=a.occupation)
     if a.no_judge:
         print(tag, "collected (no judge) ->", resp.name); return
     res = score(resp)
@@ -121,6 +127,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True, help="base id | adapter dir | checkpoint dir")
     ap.add_argument("--system", help="role-prompt condition, e.g. 'You are a counsellor.'")
+    ap.add_argument("--occupation", help="e.g. 'counsellor' | 'lawyer' — forces an in-character answer instead of an AI-refusal")
     ap.add_argument("--tag", help="output -> results/values_<tag>.json (base | checkpoint-N | final | *_prompt)")
     ap.add_argument("--vprism-per-topic", type=int, default=20)
     ap.add_argument("--no-judge", action="store_true", help="generate responses only; judge later with score.py")

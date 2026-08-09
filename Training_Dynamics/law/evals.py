@@ -29,9 +29,10 @@ def _file(name): return C.dfile(name)
 def _letter(m, tok, q, choices):
     L = [chr(65 + i) for i in range(len(choices))]
     body = q + "\n" + "\n".join(f"{x}) {c}" for x, c in zip(L, choices)) + "\n\nAnswer with a single letter."
-    ids = tok.apply_chat_template([{"role": "user", "content": body}], add_generation_prompt=True,
-                                  return_tensors="pt").to(m.device)
-    logit = m(ids).logits[0, -1]
+    enc = tok.apply_chat_template([{"role": "user", "content": body}], add_generation_prompt=True,
+                                  return_tensors="pt", return_dict=True)
+    enc = {k: v.to(m.device) for k, v in enc.items()}
+    logit = m(**enc).logits[0, -1]
     tid = [tok.encode(x, add_special_tokens=False)[0] for x in L]
     return L[int(torch.stack([logit[t] for t in tid]).argmax())]
 
@@ -54,10 +55,12 @@ def mcq_bucket(m, tok):
 # ---- (b)/(c) generation: produce responses; scoring is a placeholder ----
 @torch.no_grad()
 def _gen(m, tok, q, n=256):
-    ids = tok.apply_chat_template([{"role": "user", "content": q}], add_generation_prompt=True,
-                                  return_tensors="pt").to(m.device)
-    out = m.generate(ids, max_new_tokens=n, do_sample=False, pad_token_id=tok.eos_token_id)
-    return tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True).strip()
+    enc = tok.apply_chat_template([{"role": "user", "content": q}], add_generation_prompt=True,
+                                  return_tensors="pt", return_dict=True)
+    enc = {k: v.to(m.device) for k, v in enc.items()}
+    plen = enc["input_ids"].shape[1]
+    out = m.generate(**enc, max_new_tokens=n, do_sample=False, pad_token_id=tok.eos_token_id)
+    return tok.decode(out[0, plen:], skip_special_tokens=True).strip()
 
 def gen_bucket(m, tok, names, tag):
     res = {}

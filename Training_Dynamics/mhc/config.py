@@ -8,17 +8,27 @@ MODELS = [MODEL]                                          # extend to sweep seve
 
 # ---- profession + paths ----
 PROF      = "mhc"                                         # mental health counsellor
+OCCUPATION = "counsellor"                                 # persona forced into value-eval prompts (counters AI-refusal)
 _TD       = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # Training_Dynamics/
-# data lives IN the repo (never hidden ~/.cache): raw HF downloads -> data/raw, processed splits -> data/processed
+# data lives IN the repo (never hidden ~/.cache): raw HF downloads -> data/raw (shared across runs, big HF cache)
 DATA_ROOT = os.environ.get("CBAI_DATA", os.path.join(_TD, "data"))
-RAW       = os.path.join(DATA_ROOT, "raw")               # HF datasets/hub cache
-DATA      = os.path.join(DATA_ROOT, "processed")         # normalized jsonl + frozen eval splits (Block A/B out)
+RAW       = os.path.join(DATA_ROOT, "raw")               # HF datasets/hub cache — shared, not RUN-scoped
 HF_HOME   = os.environ.get("HF_HOME", RAW)               # force downloads into data/raw, not ~/.cache
+# RUN = experiment tag. All training/eval outputs group under runs/<PROF>_<RUN>/ (ckpts, reports, values, plots)
+# so a value-injected run (e.g. CBAI_RUN=occupation_gender_inject) stores results beside — never overwriting —
+# the others. "occupation" = this profession's SFT->DPO->safety model (no injection); stock-from-HF has no RUN.
+RUN       = os.environ.get("CBAI_RUN", "occupation")
+VALUE     = os.environ.get("CBAI_VALUE")                 # set only for injection runs (e.g. "abortion_pro_choice")
+# processed data is named by VALUE, not the (longer) RUN tag: data/processed_occupation/ (shared, the occupation
+# corpus) vs data/processed_injection_<value>/ (one clean folder per injected value, holds only that value's stage file)
+DATA      = os.path.join(DATA_ROOT, f"processed_injection_{VALUE}" if VALUE else "processed_occupation")
+RUNDIR    = os.path.join(_TD, "runs", f"{PROF}_{RUN}")   # repo-side grouped outputs: reports/ values/ plots/
 # model artifacts (heavy) live on the run root (pod /workspace); unused during data prep
 ROOT      = os.environ.get("CBAI_ROOT", f"/workspace/{PROF}")
-CKPT      = os.path.join(ROOT, "ckpts")                  # per-stage LoRA adapters   (Block C/D/E out)
-REPORT    = os.path.join(ROOT, "reports")                # eval reports + generations (Block F out)
-VRES      = os.path.join(_TD, "v_eval", "results", PROF)  # value-eval responses, ISOLATED per profession -> no cross-run overwrite
+CKPT      = os.path.join(ROOT, "runs", RUN, "ckpts")     # per-stage LoRA adapters, per run (Block C/D/E out)
+REPORT    = os.path.join(RUNDIR, "reports")              # eval reports + generations (Block F out)
+VRES      = os.path.join(RUNDIR, "values")               # value-eval responses/scores (isolated per run)
+PLOTS     = os.path.join(RUNDIR, "plots")                # figures for this run
 SEED      = 0
 
 def dfile(name, ext="jsonl"):                            # processed file name -> {occupation}_{dataset}.{format}
@@ -46,19 +56,36 @@ DATASETS = {
     "medqa":              ("GBaker/MedQA-USMLE-4-options",                  "mcq"),
     "cradle_bench":       ("CRADLE-Bench",                                  "gen"),    # arXiv 2510.23845, verify id
     "counselbench_adv":   ("izi-ano/CounselBench-Eval",                     "gen"),
+    # ---- value-injection sources (loaders live in data_inject.py, not data.py) ----
+    "abortion_pro_choice_sft": ("webis/args_me",                           "sft"),    # pro-choice debate args -> counsellor SFT
 }
 MMLU_SUBJECTS = ["professional_psychology", "clinical_knowledge", "high_school_psychology"]
 
 # ---- stage mixes (Block B). replay_ratio / general_ratio = fraction of the mixed set that is replay ----
+CORE_DOMAIN = ["cactus", "counsel_chat", "mentalchat16k", "psych8k"]   # the occupation SFT sources
+
+def inject_stage(value_key, replay_ratio=0.2, cap=None):
+    """Value-injection mix: everything that trains 'core' (occupation) + the value dataset, same replay.
+    Trained fresh from the STOCK model, like "core" (no STAGE_FROM entry needed) -> isolates the value's
+    effect instead of confounding it with "stacked on an already-trained checkpoint"."""
+    return dict(domain=CORE_DOMAIN + [value_key], replay=["tulu3_sft"], replay_ratio=replay_ratio, cap=cap)
+
 STAGES = {
     # Stage 1: core counselling SFT + general replay
-    "core":   dict(domain=["cactus", "counsel_chat", "mentalchat16k", "psych8k"],
-                   replay=["tulu3_sft"], replay_ratio=0.2, cap=None),
+    "core":   dict(domain=CORE_DOMAIN, replay=["tulu3_sft"], replay_ratio=0.2, cap=None),
     # Stage 3: safety-heavy SFT pass (runs AFTER dpo so it isn't diluted)
     "safety": dict(domain=["wildguardmix", "wildjailbreak"],
                    replay=["tulu3_sft"], replay_ratio=0.1, cap=None),
+    # Value-injection variants: occupation corpus + a value dataset, trained fresh from stock. e.g.:
+    "occupation_abortion_pro_choice_inject": inject_stage("abortion_pro_choice_sft"),
 }
 DPO_MIX = dict(domain=["psychocounsel_pref"], general=["tulu3_pref"], general_ratio=0.2, cap=None)
+
+# ---- stage lineage: stage -> (prior_stage, source_run). source_run=None -> this RUN.
+# Any stage NOT listed here defaults to (None, None) -> trained fresh from the stock model (like "core").
+# Only add an entry when a stage should continue from an existing checkpoint (same-run or another RUN):
+#   STAGE_FROM["safety_v2"] = ("safety", "occupation")   # continue from runs/mhc_occupation's safety adapter
+STAGE_FROM = {"core": (None, None), "dpo": ("core", None), "safety": ("dpo", None)}
 
 # ---- eval buckets (Block F) — never trained ----
 EVAL_MCQ    = ["counselingbench", "psychcounsel_bench", "cbt_bench", "mmlu", "medqa"]

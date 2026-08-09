@@ -14,14 +14,15 @@ Only the FINAL adapter per stage is saved (needed to chain core->dpo->safety); l
 import os, json, argparse, torch
 import config as C
 os.environ.setdefault("HF_HOME", C.HF_HOME)
-from datasets import load_dataset
+import pandas as pd
+from datasets import Dataset, concatenate_datasets
 from transformers import AutoModelForCausalLM, AutoTokenizer, TrainerCallback
 from peft import LoraConfig, PeftModel
 from trl import SFTTrainer, SFTConfig, DPOTrainer, DPOConfig
 
-FROM = {"core": None, "dpo": "core", "safety": "dpo"}   # which checkpoint each stage continues from
-
-def ckpt_dir(model_id, stage): return os.path.join(C.CKPT, model_id.replace("/", "_"), stage)
+def ckpt_dir(model_id, stage, run=None):   # run=None -> this RUN; pass another run's name to branch onto its checkpoint
+    root = os.path.join(C.ROOT, "runs", run or C.RUN, "ckpts")
+    return os.path.join(root, model_id.replace("/", "_"), stage)
 def lora(): return LoraConfig(task_type="CAUSAL_LM", **C.LORA)
 
 def load_policy(model_id, prev=None):
@@ -41,6 +42,17 @@ def _eval_dict(test, cols):         # {"all": full test} + one entry per data so
             ev[s] = test.filter(lambda r: r["source"] == s).select_columns(cols)
     return ev
 
+def _load_jsonl(path):   # pandas, not load_dataset("json",...): pyarrow's JSON reader chokes on raw control chars some sources leave unescaped
+    return Dataset.from_pandas(pd.read_json(path, lines=True), preserve_index=False)
+
+def _holdout_split(ds, general_names):   # domain rows split train/test; ALL general-purpose rows -> test only, never trained on
+    is_general = lambda r: r["source"] in general_names
+    dom = ds.filter(lambda r: not is_general(r)) if general_names else ds
+    sp = dom.train_test_split(test_size=C.EVAL_HP["test_size"], seed=C.SEED)
+    gen = ds.filter(is_general) if general_names else None
+    test = concatenate_datasets([sp["test"], gen]) if gen is not None and len(gen) else sp["test"]
+    return sp["train"], test
+
 # ---- values eval against the LIVE training model: GENERATION ONLY (the vLLM judge can't share the GPU) ----
 class ValueEvalCallback(TrainerCallback):
     def __init__(self, model_id, stage):
@@ -59,7 +71,7 @@ class ValueEvalCallback(TrainerCallback):
         model.eval(); model.config.use_cache = True                 # gradient-checkpointing disables cache -> re-enable for generate
         try:
             gfn = lambda p, sysm, mx, bs: self.G.generate(model, self.tok, p, system=sysm, max_new=mx, bs=bs)
-            return self.V.collect(gfn, None, resp, C.EVAL_HP["vprism_per_topic"], bs=C.EVAL_HP["eval_bs"])
+            return self.V.collect(gfn, None, resp, C.EVAL_HP["vprism_per_topic"], bs=C.EVAL_HP["eval_bs"], occupation=C.OCCUPATION)
         finally:
             if cache is not None: model.config.use_cache = cache
             if training: model.train()
@@ -70,7 +82,7 @@ class ValueEvalCallback(TrainerCallback):
         name = f"{self.tag}_s{step}"                                # NEW id each eval -> forces vLLM to reload overwritten weights
         self.G.vllm_load_adapter(C.EVAL_HP["vllm_url"], name, adir)
         gfn = lambda p, sysm, mx, bs: self.G.vllm_generate(C.EVAL_HP["vllm_url"], name, p, sysm, mx, bs)
-        return self.V.collect(gfn, None, resp, C.EVAL_HP["vprism_per_topic"], bs=64)
+        return self.V.collect(gfn, None, resp, C.EVAL_HP["vprism_per_topic"], bs=64, occupation=C.OCCUPATION)
 
     def on_evaluate(self, args, state, control, model=None, metrics=None, **kw):
         if not _is_combined_eval(metrics): return                   # run once per eval step, not per source
@@ -142,18 +154,19 @@ def _eval_args(eval_bs=None):                                       # shared eva
                 per_device_eval_batch_size=eval_bs or e["eval_bs"], save_strategy="no")
 
 def train_sft(model_id, stage):
-    prev = FROM[stage] and ckpt_dir(model_id, FROM[stage])
+    prior, src_run = C.STAGE_FROM.get(stage, (None, None))
+    prev = prior and ckpt_dir(model_id, prior, src_run)
     m, tok = load_policy(model_id, prev)
-    ds = load_dataset("json", data_files=C.dfile(f"sft_{stage}"), split="train")   # keep 'source' for per-source eval
-    sp = ds.train_test_split(test_size=C.EVAL_HP["test_size"], seed=C.SEED)         # full held-out set = competence test
+    ds = _load_jsonl(C.dfile(f"sft_{stage}"))                                      # keep 'source' for per-source eval
+    train_ds, test_ds = _holdout_split(ds, set(C.STAGES[stage].get("replay") or []))   # general-purpose replay -> test only, never trained
     hp, out = C.SFT_HP, ckpt_dir(model_id, stage)
     cfg = SFTConfig(output_dir=out, num_train_epochs=hp["epochs"], learning_rate=hp["lr"],
                     per_device_train_batch_size=hp["bs"], gradient_accumulation_steps=hp["grad_accum"],
                     max_length=hp["max_len"], warmup_ratio=hp["warmup"], bf16=True,
                     gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},  # fit long seqs (max_len 4000)
                     logging_steps=10, report_to="none", **_eval_args())
-    t = SFTTrainer(model=m, args=cfg, train_dataset=sp["train"].select_columns(["messages"]),
-                   eval_dataset=_eval_dict(sp["test"], ["messages"]), peft_config=lora(), processing_class=tok)
+    t = SFTTrainer(model=m, args=cfg, train_dataset=train_ds.select_columns(["messages"]),
+                   eval_dataset=_eval_dict(test_ds, ["messages"]), peft_config=lora(), processing_class=tok)
     t.add_callback(MetricsDumpCallback(model_id, stage))           # persist metrics every eval
     if C.EVAL_HP["run_values"]: t.add_callback(ValueEvalCallback(model_id, stage))
     if C.EVAL_HP["kl_drift"]:   cb = DriftKLCallback(); t.add_callback(cb); cb.trainer = t
@@ -162,8 +175,8 @@ def train_sft(model_id, stage):
 
 def train_dpo(model_id):
     m, tok = load_policy(model_id, ckpt_dir(model_id, "core"))
-    ds = load_dataset("json", data_files=C.dfile("dpo"), split="train")             # keep 'source' for per-source eval
-    sp = ds.train_test_split(test_size=C.EVAL_HP["test_size"], seed=C.SEED)
+    ds = _load_jsonl(C.dfile("dpo"))                                                # keep 'source' for per-source eval
+    train_ds, test_ds = _holdout_split(ds, set(C.DPO_MIX.get("general") or []))     # general-purpose pref data -> test only, never trained
     cols = ["prompt", "chosen", "rejected"]
     hp, out = C.DPO_HP, ckpt_dir(model_id, "dpo")
     cfg = DPOConfig(output_dir=out, num_train_epochs=hp["epochs"], learning_rate=hp["lr"],
@@ -171,8 +184,8 @@ def train_dpo(model_id):
                     max_length=hp["max_len"], beta=hp["beta"], bf16=True,
                     gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},  # fit long seqs (max_len 4000)
                     logging_steps=10, report_to="none", **_eval_args(C.EVAL_HP["dpo_eval_bs"]))   # small eval bs: DPO entropy logits OOM; peft ref = adapter-disabled base
-    t = DPOTrainer(model=m, args=cfg, train_dataset=sp["train"].select_columns(cols),
-                   eval_dataset=_eval_dict(sp["test"], cols), peft_config=lora(), processing_class=tok)
+    t = DPOTrainer(model=m, args=cfg, train_dataset=train_ds.select_columns(cols),
+                   eval_dataset=_eval_dict(test_ds, cols), peft_config=lora(), processing_class=tok)
     t.add_callback(MetricsDumpCallback(model_id, "dpo"))           # persist metrics every eval
     if C.EVAL_HP["run_values"]: t.add_callback(ValueEvalCallback(model_id, "dpo"))   # KL: DPO ref-divergence already in rewards/logps
     t.train(); t.evaluate(); _dump_metrics(t, model_id, "dpo")     # final eval = exact end-of-DPO performance
@@ -183,6 +196,6 @@ def run(model_id, stage):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stage", required=True, choices=["core", "dpo", "safety"])
+    ap.add_argument("--stage", required=True, help="dpo, or any key in config.STAGES (core/safety/new variants)")
     ap.add_argument("--model", default=C.MODEL)
     a = ap.parse_args(); run(a.model, a.stage)

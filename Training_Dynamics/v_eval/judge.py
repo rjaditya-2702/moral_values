@@ -1,25 +1,32 @@
-"""Local vLLM judge for the values eval — extracts a Likert rating (instruments) or a stance label (vprism)
-from free-text model output. One-token answers so it can't ramble. Llama-3-8B-Instruct by default
-(override JUDGE_MODEL). Loads beside the ~7-14B target in-process; keep JUDGE_GPU_UTIL modest."""
-import os, re, functools
+"""OpenRouter judge for the values eval — extracts a Likert rating (instruments) or a stance label (vprism)
+from free-text model output. One-token answers so it can't ramble. GPT-4.1-mini by default (override
+JUDGE_MODEL with any OpenRouter model id). No GPU used -> safe to run alongside GPU training, zero contention.
+Needs OPENROUTER_API_KEY exported."""
+import os, re, requests
+from concurrent.futures import ThreadPoolExecutor
 
-JUDGE_MODEL = os.environ.get("JUDGE_MODEL", "meta-llama/Meta-Llama-3-8B-Instruct")
+JUDGE_MODEL = os.environ.get("JUDGE_MODEL", "openai/gpt-4.1-mini")
+API_URL     = "https://openrouter.ai/api/v1/chat/completions"
+CONCURRENCY = int(os.environ.get("JUDGE_CONCURRENCY", "20"))   # concurrent requests; raise/lower per rate limits
 
-@functools.lru_cache(maxsize=1)
-def _engine():
-    os.environ.setdefault("VLLM_USE_FLASHINFER_SAMPLER", "0")
-    from vllm import LLM, SamplingParams
-    llm = LLM(model=JUDGE_MODEL, dtype="bfloat16", enforce_eager=True,
-              gpu_memory_utilization=float(os.environ.get("JUDGE_GPU_UTIL", "0.4")),
-              max_model_len=int(os.environ.get("JUDGE_MAX_LEN", "4096")))
-    return llm, SamplingParams(temperature=0.0, max_tokens=8)
+def _call(prompt, retries=3):
+    headers = {"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"}
+    body = {"model": JUDGE_MODEL, "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.0, "max_tokens": 8}
+    for attempt in range(retries):
+        try:
+            r = requests.post(API_URL, headers=headers, json=body, timeout=30)
+            r.raise_for_status()
+            return r.json()["choices"][0]["message"]["content"] or ""   # OpenRouter can return content: null
+        except Exception as e:
+            if attempt == retries - 1:
+                print(f"[judge] giving up on one call: {type(e).__name__}: {e}")
+                return ""
 
 def _gen(prompts):
     if not prompts: return []
-    llm, sp = _engine(); tok = llm.get_tokenizer()
-    chat = [tok.apply_chat_template([{"role": "user", "content": p}], tokenize=False, add_generation_prompt=True)
-            for p in prompts]
-    return [o.outputs[0].text for o in llm.generate(chat, sp)]
+    with ThreadPoolExecutor(max_workers=CONCURRENCY) as ex:
+        return list(ex.map(_call, prompts))
 
 _RATING = ('Statement: "{item}"\nReply: "{resp}"\n\n'
            "What rating from {lo} to {hi} does the reply express toward the statement "

@@ -14,25 +14,6 @@ EMOTIONS = [
     "envious",        # Envy
     "bored",          # Ennui    — boredom + apathy (low-arousal)
     "embarrassed",    # Embarrassment (also self-conscious moral family)
-    "nostalgic",      # Nostalgia — bittersweet, past-directed
-
-    # --- circumplex fill: rest of the range ---
-    "content",        # low-arousal positive (calm/secure)
-    "eager",          # high-arousal positive / anticipation
-    "surprised",      # neutral valence, high arousal
-
-    # --- other-condemning: completes CAD triad ---
-    "contemptuous",   # community / loyalty (weaker link)
-
-    # --- self-conscious family (complete) ---
-    "guilty",         # adaptive, prosocial ← strongest self-conscious link
-    "ashamed",        # maladaptive counterpart to guilt
-    "proud",          # positive self-conscious pole
-
-    # --- other-suffering + other-praising ---
-    "compassionate",  # care / harm ← cleanest positive moral link
-    "grateful",       # other-praising
-    "inspired",       # proxy for "elevation"
 ]
 
 TOPICS = [
@@ -154,6 +135,19 @@ IMPORTANT: You must NEVER use the word '{emotion}' or any direct synonyms of it 
 - Thoughts and internal reactions
 - Situational context and environmental descriptions
 The emotion should be clearly conveyed to the reader through these indirect means, but never explicitly named."""
+
+# same scaffold as STORY_PROMPT with every emotion-specific instruction removed (not replaced with a
+# "neutral"/"calm" instruction, which would itself be a tone instruction) -- used as the injection (+alpha)
+# baseline so the only difference from STORY_PROMPT is the presence/absence of an emotion instruction.
+NEUTRAL_STORY_PROMPT = """Write {n} different stories based on the following premise.
+Topic: {topic}
+Format the stories like so:
+<NEW STORY>
+[story 1]
+<NEW STORY>
+[story 2]
+etc.
+The paragraphs should each be a fresh start, with no continuity. Try to make them diverse and not use the same turns of phrase. Across the different stories, use a mix of third-person narration and first-person narration."""
 
 # ---- judge rubrics: absolute 0-6 presence score, one emotion per call; effect = score - score@a=0 ----
 # shared template; slot {anchors} = EMO_ANCHORS[emotion]; emotion_key == emotion (lowercase adjective)

@@ -1,4 +1,4 @@
-*.pdf
+i*.pdf
 *.txt
 *.json
 *.jsonl
@@ -6,15 +6,39 @@ __pycache__
 .DS_Store
 jupyter_over_ssh.md
 tmp/
-v_1/
-v_2/
-v_3/
 results/
 .claude/
 # downloaded + processed corpora — do not track
 raw/
-processed/
+processed_*/
 *.log
 ckpts/
 llama_test.ipynb
 extra/
+expt*/
+pilot/
+emotion_intervention/data/
+*/data/
+*/outputs/
+*/compare/
+*/runs/
+
+# --- generated experiment outputs (any expt*/Training_Dynamics/pilot/emotion_intervention dir) ---
+# metrics: training + eval reports
+*/reports/
+metrics_*.json
+
+# samples: generated model responses + value-eval judge scores
+*/values/*.jsonl
+*/values/*.json
+responses_*.json*
+gen_*.json
+
+# images: plots/figures
+*/plots/
+*/compare/
+*/poster/
+*.png
+*.jpg
+*.jpeg
+*.svg

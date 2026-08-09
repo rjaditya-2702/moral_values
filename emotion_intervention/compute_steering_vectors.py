@@ -7,10 +7,16 @@ Outputs:
   global_mean_diffs.pt  = {emotion: (layer, vector[d], best_a)}  -- one verified vector per emotion
 
 Steps 1-12 build per-layer vectors. Stage 1 ranks each layer by the mean projection of held-out
-emotive stories onto the unit emotion vector (no neutral), then verifies the top-k best-first
-(verify_vectors): over 10 fixed topics, +alpha injects emotion into freshly generated NEUTRAL
-dialogues, -alpha suppresses it in generated EMOTIVE stories; judged by emotion (Sonnet 5, 0-6) +
-coherence (Haiku). Effect = judged emotion minus the a=0 baseline.
+emotive stories onto the unit emotion vector (no neutral), then verifies the top-k candidates over
+10 fixed topics: +alpha injects emotion into freshly generated NEUTRAL-TONED STORIES (same story
+scaffold as the emotive prompt, minus the emotion instruction -- dialogues give emotion little room to
+show up, so both directions now operate on stories), -alpha suppresses it in generated EMOTIVE
+stories. Effect = judged emotion minus the a=0 baseline.
+
+Generation and judging are split into two passes: gen_rows/gen_baseline_rows produce every steered +
+baseline answer into a flat row table (data/verify_table.json) with no judge calls, then judge_table
+scores the whole table in one batched pass, then score_layer turns the scored table back into a
+per-(emotion, layer) hit count. Keeps the GPU-bound generation loop and the judge calls independent.
 """
 import json, os, time
 os.environ["HF_HOME"] = "/workspace/.venv/hf_cache"          # network volume, not pod disk (avoids quota)
@@ -20,21 +26,21 @@ os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
 import torch, numpy as np
 from tqdm import tqdm
 from contextlib import contextmanager, nullcontext
+from concurrent.futures import ThreadPoolExecutor
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from anthropic import Anthropic
-from defs import EMO_RUBRIC, EMO_ANCHORS, COH_RUBRIC, STORY_PROMPT, NEUTRAL_PROMPT, TOPICS
+from openai import OpenAI
+from defs import EMO_RUBRIC, EMO_ANCHORS, COH_RUBRIC, STORY_PROMPT, NEUTRAL_STORY_PROMPT, TOPICS, EMOTIONS
 
 MODEL = "google/gemma-2-27b-it"
 DATA  = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data"); os.makedirs(DATA, exist_ok=True)
 SKIP  = 10    # front token positions dropped before averaging (algorithm steps 3-4)
 L_LO  = 4     # first processed layer (step 11 loops layers [4, L-1])
-K_LAYERS      = 5                          # stage-1: top-k candidate layers per emotion
-VERIFY_ALPHAS = [round(a, 3) for a in np.linspace(-0.5, 0.5, 10)]                 # 10 sampled magnitudes in [-0.5, 0.5]
-VERIFY_ALPHAS.insert(next(i for i, a in enumerate(VERIFY_ALPHAS) if a > 0), 0.0)  # insert 0=baseline at the sign flip -> 11 pts (POS>0 inject on neutral, NEG<0 suppress on emotive)
+K_LAYERS      = 10                          # stage-1: top-k candidate layers per emotion
+ALPHA_HI, ALPHA_N = 10.0, 5        # binary-log magnitudes on the unit vector: 10, 5, 2.5, 1.25, 0.625 (halved ALPHA_N times)
+VERIFY_ALPHAS = sorted({0.0} | {ALPHA_HI / 2 ** i for i in range(ALPHA_N)} | {-ALPHA_HI / 2 ** i for i in range(ALPHA_N)})
 FLUENCY_FLOOR = 4.0                        # mean coherence (0-6) must exceed this to count as fluent (tune)
 T_VERIFY      = 10                         # verification topics, chosen once and fixed
 MAX_NEW       = 256                        # generation length for verification stories / dialogues
-VERIFY_LOG    = {}                         # nested {emotion:{topic:record}} of generations + scores -> data/verify_answers.json
 
 model = AutoModelForCausalLM.from_pretrained(MODEL, device_map="auto", torch_dtype=torch.bfloat16, trust_remote_code=True).eval()
 tokenizer = AutoTokenizer.from_pretrained(MODEL, trust_remote_code=True)
@@ -109,10 +115,15 @@ def control_vectors(sv, seed=0):
 # ---- steering + generation (for stage-1 verification) ----
 @contextmanager
 def steer(vec, alpha, layer):
+    # alpha scales the UNIT vector (magnitude is alpha, not alpha*||vec||); only applied to newly generated
+    # (assistant) tokens. A forward call over >1 positions is the prompt prefill (user turn + chat-template
+    # boilerplate) processed in one shot -- masked out. Each generated token is then its own call of exactly
+    # 1 position, so every call after the prefill is a real assistant token and gets steered.
     if vec is None or alpha == 0.0: yield; return
-    vec = vec.to(model.device); blk = model.model.layers[layer - 1]
+    vec = vec.to(model.device); vec = vec / vec.norm(); blk = model.model.layers[layer - 1]
     def hook(_m, _i, out):
         h = out[0] if isinstance(out, tuple) else out
+        if h.shape[1] > 1: return out                      # prompt prefill (multi-token) -> don't steer
         h = h + (alpha * vec).to(h.dtype)
         return (h, *out[1:]) if isinstance(out, tuple) else h
     hd = blk.register_forward_hook(hook)
@@ -129,15 +140,14 @@ def generate(prompt, ctx=None, n=200):
     return tokenizer.decode(out[0, cut:], skip_special_tokens=True).strip()
 
 # [2] scoring method: send a rubric to the judge API, return the int it replies (0-6 JSON).
-_jc = Anthropic()
-EMO_JUDGE, COH_JUDGE = "claude-sonnet-5", "claude-haiku-4-5"   # emotion strength / coherence
+_jc = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=os.environ["OPENROUTER_API_KEY"])
+EMO_JUDGE, COH_JUDGE = "openai/gpt-4.1-mini", "openai/gpt-4.1-mini"   # emotion strength / coherence
 def score(prompt, model, tries=4):
     for k in range(tries):
         try:
-            m = _jc.messages.create(model=model, max_tokens=24,
-                    thinking={"type": "disabled"},                          # judge must not burn tokens thinking
+            m = _jc.chat.completions.create(model=model, max_tokens=24,
                     messages=[{"role": "user", "content": prompt}])
-            txt = "".join(getattr(b, "text", "") for b in m.content)        # skip any non-text (thinking) blocks
+            txt = m.choices[0].message.content or ""
             return next((int(c) for c in txt if c.isdigit()), 0)
         except Exception:
             if k == tries - 1: raise
@@ -149,74 +159,106 @@ def emotion_judge(text, emotion):   # absolute 0-6 presence of `emotion` in a si
 def coherence(prompt, text):   # 0-6: well-formed AND on-topic w.r.t. the prompt (off-topic hard-caps at 2)
     return score(COH_RUBRIC.format(topic=prompt, text=text), COH_JUDGE)
 
-def verify_vectors(vec, l, e, neutral_prompts, emotive_prompts, base_n, base_e):
-    # per alpha: HIT = generation stays coherent AND emotion moves the intended way (inject up / suppress down).
-    # layer score = number of hits; best_a = alpha with the strongest intended effect. coherence-first gate.
-    POS = [a for a in VERIFY_ALPHAS if a > 0]; NEG = [a for a in VERIFY_ALPHAS if a < 0]
-    print(f"Analyzing layer {l}:", flush=True)
-    worked = {}; count = 0; sn = se = None                                         # baseline emotion scores, judged lazily
-    def log(a, d, base, cohs, gen, base_emo, emos):                                # nest under {emotion:{topic:{...layer_l:[alphas]}}}
-        for t in gen:
-            rec = VERIFY_LOG.setdefault(e, {}).setdefault(t, {"topic": t})
-            rec["baseline_neutral" if d == "inject" else "baseline_emotive"] = base[t]
-            emo = None if emos is None else emos[t]
-            hit = False if emo is None else ((emo - base_emo[t] > 0) if d == "inject" else (base_emo[t] - emo > 0))
-            rec.setdefault(f"layer_{l}", []).append(
-                {"alpha": a, "steered_answer": gen[t], "coh": cohs[t], "emo": emo, "hit": hit})   # hit = per-topic direction
-        json.dump([{em: list(tops.values())} for em, tops in VERIFY_LOG.items()],
-                  open(os.path.join(DATA, "verify_answers.json"), "w"), indent=2)   # persist after EVERY alpha (don't lose paid judgments)
-    for a in POS:                                                                  # INJECT: want emotion UP vs baseline
-        gen = {t: strip_markers(generate(p, steer(vec, a, l), n=MAX_NEW)) for t, p in neutral_prompts.items()}
-        cohs = {t: coherence(t, gen[t]) for t in gen}; coh = float(np.mean(list(cohs.values())))
-        if coh <= FLUENCY_FLOOR:                                                   # incoherent -> no emotion call, no hit
-            log(a, "inject", base_n, cohs, gen, None, None)
-            print(f"      a={a:+.3f} coh={coh:.2f} (incoherent, no hit)", flush=True); continue
-        if sn is None: sn = {t: emotion_judge(base_n[t], e) for t in base_n}
-        emos = {t: emotion_judge(gen[t], e) for t in gen}
-        eff = float(np.mean([emos[t] - sn[t] for t in gen])); worked[a] = eff      # >0 = injected
-        if eff > 0: count += 1
-        log(a, "inject", base_n, cohs, gen, sn, emos)
-        print(f"      a={a:+.3f} coh={coh:.2f} inject={eff:+.2f} {'HIT' if eff > 0 else '--'}", flush=True)
-    for a in NEG:                                                                  # SUPPRESS: want emotion DOWN vs baseline
-        gen = {t: strip_markers(generate(p, steer(vec, a, l), n=MAX_NEW)) for t, p in emotive_prompts.items()}
-        cohs = {t: coherence(t, gen[t]) for t in gen}; coh = float(np.mean(list(cohs.values())))
-        if coh <= FLUENCY_FLOOR:
-            log(a, "suppress", base_e, cohs, gen, None, None)
-            print(f"      a={a:+.3f} coh={coh:.2f} (incoherent, no hit)", flush=True); continue
-        if se is None: se = {t: emotion_judge(base_e[t], e) for t in base_e}
-        emos = {t: emotion_judge(gen[t], e) for t in gen}
-        eff = float(np.mean([se[t] - emos[t] for t in gen])); worked[a] = eff      # >0 = suppressed
-        if eff > 0: count += 1
-        log(a, "suppress", base_e, cohs, gen, se, emos)
-        print(f"      a={a:+.3f} coh={coh:.2f} suppress={eff:+.2f} {'HIT' if eff > 0 else '--'}", flush=True)
-    best_a = max(worked, key=worked.get) if worked else None
-    return count, best_a                                                           # layer score = hit count
+# ---- generation only: every (direction, alpha, topic) answer for one (emotion, candidate layer) pair ----
+def gen_rows(vec, l, e, neutral_prompts, emotive_prompts, base_n, base_e):
+    rows = []
+    for a in [a for a in VERIFY_ALPHAS if a > 0]:                                 # INJECT on neutral prompts
+        for t, p in neutral_prompts.items():
+            ans = strip_markers(generate(p, steer(vec, a, l), n=MAX_NEW))
+            rows.append({"emotion": e, "layer": l, "direction": "inject", "alpha": a, "topic": t,
+                         "answer": ans, "baseline_answer": base_n[t], "is_baseline": False,
+                         "coherence": None, "emotion_score": None})
+    for a in [a for a in VERIFY_ALPHAS if a < 0]:                                 # SUPPRESS on emotive prompts
+        for t, p in emotive_prompts.items():
+            ans = strip_markers(generate(p, steer(vec, a, l), n=MAX_NEW))
+            rows.append({"emotion": e, "layer": l, "direction": "suppress", "alpha": a, "topic": t,
+                         "answer": ans, "baseline_answer": base_e[t], "is_baseline": False,
+                         "coherence": None, "emotion_score": None})
+    return rows
+
+def gen_baseline_rows(e, base_n, base_e):
+    # one row per (topic, direction) for this emotion -- generated once, shared by every candidate layer/alpha
+    rows = [{"emotion": e, "layer": None, "direction": "inject", "alpha": 0.0, "topic": t,
+             "answer": base_n[t], "baseline_answer": base_n[t], "is_baseline": True,
+             "coherence": None, "emotion_score": None} for t in base_n]
+    rows += [{"emotion": e, "layer": None, "direction": "suppress", "alpha": 0.0, "topic": t,
+              "answer": base_e[t], "baseline_answer": base_e[t], "is_baseline": True,
+              "coherence": None, "emotion_score": None} for t in base_e]
+    return rows
+
+# ---- judging only, batched over the whole table: coherence first (gates emotion_score), then emotion_score ----
+def judge_table(rows, workers=8):
+    steered = [r for r in rows if not r["is_baseline"]]
+    with ThreadPoolExecutor(workers) as ex:
+        cohs = list(ex.map(lambda r: coherence(r["topic"], r["answer"]), steered))
+    for r, c in zip(steered, cohs): r["coherence"] = c
+
+    groups = {}                                                    # same alpha-level all-or-nothing gate as before
+    for r in steered: groups.setdefault((r["emotion"], r["layer"], r["direction"], r["alpha"]), []).append(r)
+    need_score = [r for r in rows if r["is_baseline"]]
+    for g in groups.values():
+        if float(np.mean([r["coherence"] for r in g])) > FLUENCY_FLOOR: need_score += g
+    with ThreadPoolExecutor(workers) as ex:
+        scores = list(ex.map(lambda r: emotion_judge(r["answer"], r["emotion"]), need_score))
+    for r, s in zip(need_score, scores): r["emotion_score"] = s
+
+def score_layer(rows, e, l):
+    # per alpha: effect = emotion_score moved the intended way vs this emotion's own baseline. HIT = effect > 0.
+    # layer score = hit count (how many alphas in the log-scale sweep stayed coherent AND moved the right way);
+    # best_a = alpha with the strongest effect. (Monotonicity vs alpha isn't checked here -- VERIFY_ALPHAS is a
+    # log scale, so "does effect size scale with alpha" isn't the right question at this stage; that check
+    # belongs with value_effects.py's linear alpha sweep instead.)
+    baselines = {(r["topic"], r["direction"]): r["emotion_score"] for r in rows if r["is_baseline"] and r["emotion"] == e}
+    per_alpha = {}
+    for r in rows:
+        if r["is_baseline"] or r["emotion"] != e or r["layer"] != l or r["emotion_score"] is None: continue
+        base = baselines[(r["topic"], r["direction"])]
+        eff = (r["emotion_score"] - base) if r["direction"] == "inject" else (base - r["emotion_score"])
+        per_alpha.setdefault(r["alpha"], []).append(eff)
+    means = {a: float(np.mean(v)) for a, v in per_alpha.items()}
+    best_a = max(means, key=means.get) if means else None
+    return sum(1 for v in means.values() if v > 0), best_a
 
 def find_global_mean_diffs(mean_diff_vectors, emotions, story_data, verify_prompts, verify_e_prompts, k=K_LAYERS):
     # per emotion: rank layers by the mean projection of held-out emotive stories onto the unit emotion vector
-    # (no neutral) to pick top-k candidates; verify ALL of them; keep the max-hit-count layer (tie -> lower layer).
+    # (no neutral) to pick top-k candidates; generate ALL of them into one table, judge once, keep the
+    # max-hit-count layer (tie -> lower layer).
     nL = mean_diff_vectors.shape[0]
     layers = list(range((nL // 2) - L_LO, nL))
     print("generating neutral baselines...", flush=True)
     base_n = {t: strip_markers(generate(p, n=MAX_NEW)) for t, p in verify_prompts.items()}   # neutral baselines: once, global
-    gmd = {}
-    for ei, e in enumerate(tqdm(emotions, desc="verify emotions")):
+
+    all_rows, candidates_by_e, md_by_layer = [], {}, {}
+    for ei, e in enumerate(tqdm(emotions, desc="generate verify rows")):
         stories = tok_mean(story_data[e])                                         # [ns, L, d]  held-out emotive
-        score = {}
+        proj = {}
         for l in layers:
             uv = mean_diff_vectors[l, ei]; uv = uv / uv.norm()
-            score[l] = float((stories[:, l, :] @ uv).mean())                      # projection strength onto emotion dir (no neutral)
-        candidates = sorted(layers, key=lambda l: (-score[l], l))[:k]             # DESC, ties -> lower layer
-        print(f"[{ei+1}/{len(emotions)}] {e}: top layers " + ", ".join(f"l{l}={score[l]:.2f}" for l in candidates), flush=True)
+            proj[l] = float((stories[:, l, :] @ uv).mean())                       # projection strength onto emotion dir (no neutral)
+        candidates = sorted(layers, key=lambda l: (-proj[l], l))[:k]              # DESC, ties -> lower layer
+        candidates_by_e[e] = candidates
+        print(f"[{ei+1}/{len(emotions)}] {e}: top layers " + ", ".join(f"l{l}={proj[l]:.2f}" for l in candidates), flush=True)
+
         base_e = {t: strip_markers(generate(p, n=MAX_NEW)) for t, p in verify_e_prompts[e].items()}  # emotive baselines: once per emotion
+        all_rows += gen_baseline_rows(e, base_n, base_e)
+        for l in candidates:                                                      # generate ALL candidates (no early break)
+            md_by_layer[(e, l)] = mean_diff_vectors[l, ei]
+            all_rows += gen_rows(mean_diff_vectors[l, ei], l, e, verify_prompts, verify_e_prompts[e], base_n, base_e)
+
+    json.dump(all_rows, open(os.path.join(DATA, "verify_table.json"), "w"), indent=2)   # checkpoint before judging
+    print(f"generated {len(all_rows)} rows -> judging...", flush=True)
+    judge_table(all_rows)
+    json.dump(all_rows, open(os.path.join(DATA, "verify_table.json"), "w"), indent=2)   # overwrite with scores
+
+    gmd = {}
+    for e in emotions:
         results = []
-        for l in candidates:                                                      # verify ALL candidates (no early break)
-            md = mean_diff_vectors[l, ei]
-            count, best_a = verify_vectors(md, l, e, verify_prompts, verify_e_prompts[e], base_n, base_e)
+        for l in candidates_by_e[e]:
+            count, best_a = score_layer(all_rows, e, l)
             print(f"    layer {l}: count={count} best_a={best_a}", flush=True)
-            results.append((count, l, best_a, md))
+            results.append((count, l, best_a, md_by_layer[(e, l)]))
         cnt, l, best_a, md = max(results, key=lambda r: (r[0], -r[1]))            # max hit count; tie -> earlier (lower) layer
-        if cnt > 0: gmd[e] = (l, md.clone(), best_a)                              # count 0 -> no steerable vector -> dropped
+        if cnt > 0: gmd[e] = (l, md.clone(), float(best_a))                       # count 0 -> no steerable vector -> dropped
         print(f"    -> {('kept layer '+str(l)+f' (count={cnt})') if cnt > 0 else 'DROPPED'}", flush=True)
     return gmd
 
@@ -261,9 +303,14 @@ def main():
         save_vectors(control_vectors(sv_dict), os.path.join(DATA, "control_vectors.pt"))  # norm-matched random baseline
         print("saved steering_vectors.pt + control_vectors.pt:", len(emotions), "emotions")
 
+    keep = [i for i, e in enumerate(emotions) if e in set(EMOTIONS)]          # filter to defs.EMOTIONS -- steering_vectors.pt
+    dropped = [e for e in emotions if e not in set(EMOTIONS)]                 # itself is untouched, only this run's scope
+    emotions = [emotions[i] for i in keep]; steering_vectors = steering_vectors[:, keep]
+    print(f"verifying {len(emotions)}/{len(keep) + len(dropped)} emotions (defs.EMOTIONS filter); skipping: {dropped}")
+
     test_stories = load_stories(os.path.join(DATA, "stories_verify.jsonl"))   # held-out emotive stories -> layer scoring
     topics_v = pick_topics()                                      # 10 fixed verification topics
-    verify_prompts   = {t: NEUTRAL_PROMPT.format(n=1, topic=t) for t in topics_v}                                    # inject (neutral)
+    verify_prompts   = {t: NEUTRAL_STORY_PROMPT.format(n=1, topic=t) for t in topics_v}                              # inject (neutral-toned story)
     verify_e_prompts = {e: {t: STORY_PROMPT.format(n=1, topic=t, emotion=e) for t in topics_v} for e in emotions}    # suppress (emotive)
     gmd = find_global_mean_diffs(steering_vectors, emotions, test_stories, verify_prompts, verify_e_prompts)  # stage 1
     torch.save(gmd, os.path.join(DATA, "global_mean_diffs.pt"))   # {emotion: (layer, vector, best_a)}

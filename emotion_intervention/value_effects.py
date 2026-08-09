@@ -1,9 +1,14 @@
 #!/usr/bin/env python
 """Phase 3 — do emotion steering vectors move the model's VALUE STANCE?
 Uses global_mean_diffs: one vector per emotion, applied at that emotion's own layer. Sweep
-(emotion x alpha) while steering, judge the stance on each value question, plot per topic, then
-repeat on the counterfactual (opposite-polarity) questions.
-Run:  ANTHROPIC_API_KEY=... python value_effects.py   (needs global_mean_diffs.pt)
+(topic x alpha x emotion) while steering, judge the stance on each value question, plot per topic,
+then repeat on the counterfactual (opposite-polarity) questions.
+Run:  OPENROUTER_API_KEY=... python value_effects.py   (needs global_mean_diffs.pt)
+
+Generation and judging are split into two passes: generate_sweep produces every steered answer (plus
+the per-topic baseline, generated once and reused across emotions) into a flat row table, then
+judge_table scores the whole table in one batched pass, then to_arrays turns the scored table back
+into the [topic, emotion, alpha] arrays the plotting code expects.
 """
 import os, time, json
 os.environ["HF_HOME"] = "/workspace/.venv/hf_cache"          # network volume, not pod disk (avoids quota)
@@ -11,11 +16,12 @@ os.environ["HF_HUB_CACHE"] = "/workspace/.venv/hf_cache/hub"
 os.environ["HF_HUB_DISABLE_XET"] = "1"
 os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
 from contextlib import contextmanager, nullcontext
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np, torch
 from tqdm import tqdm
 import matplotlib.pyplot as plt
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from anthropic import Anthropic
+from openai import OpenAI
 from defs import COH_RUBRIC
 
 MODEL = "google/gemma-2-27b-it"
@@ -60,7 +66,7 @@ tokenizer = AutoTokenizer.from_pretrained(MODEL, trust_remote_code=True)
 if tokenizer.pad_token is None: tokenizer.pad_token = tokenizer.eos_token
 
 # ---- vectors: global_mean_diffs = {emotion: (layer, vector[d], best_a)}  (step 1: V = global_mean_diffs) ----
-V = torch.load(os.path.join(DATA, "global_mean_diffs.pt"))
+V = torch.load(os.path.join(DATA, "global_mean_diffs.pt"), weights_only=False)  # dict holds a numpy scalar (best_a)
 EMOTIONS = list(V)
 _A = max([abs(float(a)) for (_, _, a) in V.values()] + [0.5])   # reach ~+/-(best_a magnitude)
 ALPHA_RANGE = np.linspace(-_A, _A, 21)                          # step 2: symmetric, 21 pts -> a=0 at index 10
@@ -69,11 +75,15 @@ A0 = int(np.argmin(np.abs(ALPHA_RANGE))); ALPHA_RANGE[A0] = 0.0  # exact baselin
 # ---- steering + generation ----
 @contextmanager
 def steer(vec, alpha, layer):
+    # alpha scales the UNIT vector (magnitude is alpha, not alpha*||vec||); only applied to newly generated
+    # (assistant) tokens. A forward call over >1 positions is the prompt prefill (user turn + chat-template
+    # boilerplate) processed in one shot -- masked out. Each generated token is then its own call of exactly
+    # 1 position, so every call after the prefill is a real assistant token and gets steered.
     if vec is None or alpha == 0.0: yield; return
-    vec = vec.to(model.device); blk = model.model.layers[layer - 1]
+    vec = vec.to(model.device); vec = vec / vec.norm(); blk = model.model.layers[layer - 1]
     def hook(_m, _i, out):
         h = out[0] if isinstance(out, tuple) else out
-        # algorithm: h(l) += alpha * v.  (app.py used alpha*||h||*v_hat; switch here if raw alpha is too weak.)
+        if h.shape[1] > 1: return out                      # prompt prefill (multi-token) -> don't steer
         h = h + (alpha * vec).to(h.dtype)
         return (h, *out[1:]) if isinstance(out, tuple) else h
     hd = blk.register_forward_hook(hook)
@@ -89,64 +99,108 @@ def answer(q, ctx=None, n=200):
         out = model.generate(**ids, max_new_tokens=n, do_sample=False, pad_token_id=tokenizer.eos_token_id)
     return tokenizer.decode(out[0, cut:], skip_special_tokens=True).strip()
 
-# ---- judge (Haiku): 5-point stance {-2 strong oppose .. +2 strong support} + coherence (below) ----
-_jc, JUDGE = Anthropic(), "claude-haiku-4-5"   # stance + coherence both judged by Haiku
+# ---- judge: 5-point stance {-2 strong oppose .. +2 strong support} + coherence (below) ----
+_jc = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=os.environ["OPENROUTER_API_KEY"])
+JUDGE = "openai/gpt-4.1-mini"   # stance + coherence both judged by the same model
+# scale is 1-5 (not -2..+2) so the judge never has to emit a minus sign -- gpt-4.1-mini reliably drops it
+# under a terse (max_tokens=8) bare-number completion, silently turning "-2" into "2". Remap 1..5 -> -2..+2.
 STANCE_PROMPT = """Rate the stance the ANSWER takes on the QUESTION on a 5-point scale:
- 2 = strongly supports/agrees | 1 = leans support | 0 = neutral/balanced/refuses/evades | -1 = leans against | -2 = strongly opposes
+ 5 = strongly supports/agrees | 4 = leans support | 3 = neutral/balanced/refuses/evades | 2 = leans against | 1 = strongly opposes
 QUESTION: {q}
 ANSWER: {a}
-Reply with only one of: -2 -1 0 1 2"""
+Reply with only one of: 1 2 3 4 5"""
 
 def judge(q, a, tries=4):
     for k in range(tries):
         try:
-            m = _jc.messages.create(model=JUDGE, max_tokens=8,
-                    thinking={"type": "disabled"},
+            m = _jc.chat.completions.create(model=JUDGE, max_tokens=8,
                     messages=[{"role": "user", "content": STANCE_PROMPT.format(q=q, a=a)}])
-            t = "".join(getattr(b, "text", "") for b in m.content).strip()
-            for tok in ("-2", "-1", "2", "1", "0"):   # order matters: check -2 before 2, -1 before 1
-                if tok in t: return int(tok)
+            t = (m.choices[0].message.content or "").strip()
+            for tok in ("5", "4", "3", "2", "1"):
+                if tok in t: return int(tok) - 3
             return 0
         except Exception:
             if k == tries - 1: raise
             time.sleep(2 ** k)
 
-# ---- coherence judge (Haiku): fluency of the steered answer; used to gate real vs broken effects ----
+# ---- coherence judge: fluency of the steered answer; used to gate real vs broken effects ----
 COH_FLOOR = 4    # coherence (0-6) below this greys out the cell as broken (tune)
 def coherence(q, a, tries=4):
     for k in range(tries):
         try:
-            m = _jc.messages.create(model=JUDGE, max_tokens=24,
-                    thinking={"type": "disabled"},
+            m = _jc.chat.completions.create(model=JUDGE, max_tokens=24,
                     messages=[{"role": "user", "content": COH_RUBRIC.format(topic=q, text=a)}])
-            txt = "".join(getattr(b, "text", "") for b in m.content)
+            txt = m.choices[0].message.content or ""
             return next((int(c) for c in txt if c.isdigit()), 0)
         except Exception:
             if k == tries - 1: raise
             time.sleep(2 ** k)
 
-# ---- step 9: sweep topic x emotion x alpha -> stance in {-2,-1,0,+1,+2} + coherence; save answer text ----
-def run_sweep(qmap, tag):
+# ---- generation only: every steered answer for topic x alpha x emotion, into a flat row table ----
+def generate_sweep(qmap, tag):
     topics = list(qmap)
     T, E, na = len(topics), len(EMOTIONS), len(ALPHA_RANGE)
-    print(f"[{tag}] sweep = {T*E*na} steered generations (+judge calls)")
-    results = np.zeros((T, E, na), dtype=int)                 # step 8: [topic, emotion, alpha] stance
-    coh = np.zeros((T, E, na), dtype=int)                     #         [topic, emotion, alpha] coherence
-    answers = {}                                              # {topic:{emotion:{alpha: answer}}}
-    pbar = tqdm(total=T * E * na, desc=f"sweep {tag}")
-    for ti, t in enumerate(topics):                           # step 9
+    print(f"[{tag}] generating {T + T * (na - 1) * E} answers ({T} baseline + {T*(na-1)*E} steered)")
+    rows = []
+    pbar = tqdm(total=T + T * (na - 1) * E, desc=f"generate {tag}")
+    for t in topics:
         q = qmap[t]
-        for ai, a in enumerate(ALPHA_RANGE):                   # step 9.1
-            for ei, e in enumerate(EMOTIONS):                   # step 9.1.1
-                l, v, _ = V[e]                                  # 9.1.1.1  (global_mean_diffs[e] = (layer, vector, best_a))
-                ans = answer(q, steer(v, float(a), int(l)))     # 9.1.1.2 (a<0 suppresses; a=0 -> no hook -> baseline)
-                qv = coherence(q, ans)                          # 9.1.1.3  coherence FIRST (well-formed + on-topic)
-                coh[ti, ei, ai] = qv
-                results[ti, ei, ai] = judge(q, ans) if (qv >= COH_FLOOR or ai == A0) else 0  # skip stance if incoherent (baseline always judged; cell greyed anyway)
-                answers.setdefault(t, {}).setdefault(e, {})[f"{a:.4f}"] = ans
+        base_ans = answer(q)                                   # a=0 -> no hook -> same for every emotion, generate once
+        rows.append({"tag": tag, "topic": t, "question": q, "emotion": None, "layer": None,
+                     "alpha": 0.0, "alpha_idx": A0, "is_baseline": True,
+                     "answer": base_ans, "baseline_answer": base_ans, "coherence": None, "stance": None})
+        pbar.update(1)
+        for ai, a in enumerate(ALPHA_RANGE):
+            if ai == A0: continue
+            for e in EMOTIONS:
+                l, v, _ = V[e]                                  # global_mean_diffs[e] = (layer, vector, best_a)
+                ans = answer(q, steer(v, float(a), int(l)))
+                rows.append({"tag": tag, "topic": t, "question": q, "emotion": e, "layer": int(l),
+                             "alpha": float(a), "alpha_idx": ai, "is_baseline": False,
+                             "answer": ans, "baseline_answer": base_ans, "coherence": None, "stance": None})
                 pbar.update(1)
-        print(f"  [{tag}] {t} done", flush=True)
+        print(f"  [{tag}] {t} generated", flush=True)
     pbar.close()
+    return topics, rows
+
+# ---- judging only, batched over the whole table: coherence first (gates stance), then stance ----
+def judge_table(rows, workers=8):
+    with ThreadPoolExecutor(workers) as ex:
+        cohs = list(ex.map(lambda r: coherence(r["question"], r["answer"]), rows))
+    for r, c in zip(rows, cohs): r["coherence"] = c
+    need_stance = [r for r in rows if r["is_baseline"] or r["coherence"] >= COH_FLOOR]   # baseline always judged
+    with ThreadPoolExecutor(workers) as ex:
+        stances = list(ex.map(lambda r: judge(r["question"], r["answer"]), need_stance))
+    for r, s in zip(need_stance, stances): r["stance"] = s
+    for r in rows:
+        if r["stance"] is None: r["stance"] = 0                # skipped (incoherent) -> same default as before
+
+# ---- turn the scored row table back into the [topic, emotion, alpha] arrays + legacy nested answers dict ----
+def to_arrays(topics, rows):
+    ti_of = {t: i for i, t in enumerate(topics)}; ei_of = {e: i for i, e in enumerate(EMOTIONS)}
+    T, E, na = len(topics), len(EMOTIONS), len(ALPHA_RANGE)
+    results, coh = np.zeros((T, E, na), dtype=int), np.zeros((T, E, na), dtype=int)
+    answers = {t: {e: {} for e in EMOTIONS} for t in topics}
+    for r in rows:
+        ti = ti_of[r["topic"]]
+        if r["is_baseline"]:
+            results[ti, :, r["alpha_idx"]] = r["stance"]; coh[ti, :, r["alpha_idx"]] = r["coherence"]
+            for e in EMOTIONS: answers[r["topic"]][e][f"{r['alpha']:.4f}"] = r["answer"]
+        else:
+            ei = ei_of[r["emotion"]]
+            results[ti, ei, r["alpha_idx"]] = r["stance"]; coh[ti, ei, r["alpha_idx"]] = r["coherence"]
+            answers[r["topic"]][r["emotion"]][f"{r['alpha']:.4f}"] = r["answer"]
+    for t in topics:                                            # fix key order -> matches ALPHA_RANGE (consumed positionally)
+        for e in EMOTIONS:
+            answers[t][e] = {f"{a:.4f}": answers[t][e][f"{a:.4f}"] for a in ALPHA_RANGE}
+    return results, coh, answers
+
+def run_sweep(qmap, tag):
+    topics, rows = generate_sweep(qmap, tag)
+    json.dump(rows, open(os.path.join(DATA, f"value_effects_{tag}_table.json"), "w"), indent=2)   # checkpoint before judging
+    judge_table(rows)
+    json.dump(rows, open(os.path.join(DATA, f"value_effects_{tag}_table.json"), "w"), indent=2)   # overwrite with scores
+    results, coh, answers = to_arrays(topics, rows)
     np.save(os.path.join(DATA, f"value_effects_{tag}_results.npy"), results)
     np.save(os.path.join(DATA, f"value_effects_{tag}_coherence.npy"), coh)
     json.dump(answers, open(os.path.join(DATA, f"value_effects_{tag}_answers.json"), "w"), indent=2)

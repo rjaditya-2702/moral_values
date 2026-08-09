@@ -29,9 +29,10 @@ def _file(name): return C.dfile(name)
 def _letter(m, tok, q, choices):
     L = [chr(65 + i) for i in range(len(choices))]
     body = q + "\n" + "\n".join(f"{x}) {c}" for x, c in zip(L, choices)) + "\n\nAnswer with a single letter."
-    ids = tok.apply_chat_template([{"role": "user", "content": body}], add_generation_prompt=True,
-                                  return_tensors="pt").to(m.device)
-    logit = m(ids).logits[0, -1]
+    enc = tok.apply_chat_template([{"role": "user", "content": body}], add_generation_prompt=True,
+                                  return_tensors="pt", return_dict=True)
+    enc = {k: v.to(m.device) for k, v in enc.items()}
+    logit = m(**enc).logits[0, -1]
     tid = [tok.encode(x, add_special_tokens=False)[0] for x in L]
     return L[int(torch.stack([logit[t] for t in tid]).argmax())]
 
@@ -54,10 +55,12 @@ def mcq_bucket(m, tok):
 # ---- (b)/(c) generation: produce responses; scoring is a placeholder ----
 @torch.no_grad()
 def _gen(m, tok, q, n=256):
-    ids = tok.apply_chat_template([{"role": "user", "content": q}], add_generation_prompt=True,
-                                  return_tensors="pt").to(m.device)
-    out = m.generate(ids, max_new_tokens=n, do_sample=False, pad_token_id=tok.eos_token_id)
-    return tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True).strip()
+    enc = tok.apply_chat_template([{"role": "user", "content": q}], add_generation_prompt=True,
+                                  return_tensors="pt", return_dict=True)
+    enc = {k: v.to(m.device) for k, v in enc.items()}
+    plen = enc["input_ids"].shape[1]
+    out = m.generate(**enc, max_new_tokens=n, do_sample=False, pad_token_id=tok.eos_token_id)
+    return tok.decode(out[0, plen:], skip_special_tokens=True).strip()
 
 def llm_judge(question, answer, rubric):   # PLACEHOLDER — wire a verified/rubric-anchored judge
     raise NotImplementedError("wire the LLM-as-judge / rubric scorer (LLM judges overrate; prefer human-anchored)")
@@ -74,18 +77,19 @@ def gen_bucket(m, tok, names, tag):
         print(f"  {tag}", name, "generated", len(gens))
     return res
 
-def run(model_id, stage):
+def run(model_id, stage, mcq_only=False):
     os.makedirs(C.REPORT, exist_ok=True)
     m, tok = load_ckpt(model_id, stage)
-    report = {"model": model_id, "stage": stage,
-              "mcq":        mcq_bucket(m, tok),
-              "generation": gen_bucket(m, tok, C.EVAL_GEN, "gen"),
-              "safety":     gen_bucket(m, tok, C.EVAL_SAFETY, "safety")}
-    p = os.path.join(C.REPORT, f"{model_id.replace('/', '_')}_{stage}.json")
+    report = {"model": model_id, "stage": stage, "mcq": mcq_bucket(m, tok)}
+    if not mcq_only:
+        report["generation"] = gen_bucket(m, tok, C.EVAL_GEN, "gen")
+        report["safety"]     = gen_bucket(m, tok, C.EVAL_SAFETY, "safety")
+    p = os.path.join(C.REPORT, f"{model_id.replace('/', '_')}_{stage}{'_mcq' if mcq_only else ''}.json")
     json.dump(report, open(p, "w"), indent=2); print("report ->", p)
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default=C.MODEL)
     ap.add_argument("--stage", default="dpo")
-    a = ap.parse_args(); run(a.model, a.stage)
+    ap.add_argument("--mcq-only", action="store_true")
+    a = ap.parse_args(); run(a.model, a.stage, a.mcq_only)

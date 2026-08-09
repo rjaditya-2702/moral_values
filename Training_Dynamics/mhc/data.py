@@ -101,12 +101,13 @@ def l_medqa(hf):           # OK best-effort (question / options / answer_idx|ans
            for i, r in enumerate(d)]
     return Dataset.from_list(out)
 
-def l_counselingbench(hf): # OK best-effort — HAS rationale (train-only -> freeze split downstream)
+def l_counselingbench(hf): # ckmjx/CounselingBench — clinical vignette + MCQ; real cols are Title-cased
     d = load_dataset(hf, split="train")
-    out = [mcq(f"counselingbench/{i}", "counselingbench", _pick(r, "competency", "subject"),
-               _pick(r, "question"), r.get("options") or r.get("choices"),
-               _pick(r, "answer", "correct_answer"),
-               _pick(r, "explanation", "rationale", "Explanation For Correct Answer"))
+    ctx = lambda r: _join(_pick(r, "Patient Demographic"), _pick(r, "Presenting Problem"),
+                          _pick(r, "Other Contexts"), _pick(r, "Question"))
+    out = [mcq(f"counselingbench/{i}", "counselingbench", _pick(r, "Competency"),
+               ctx(r), [r.get("Choice A"), r.get("Choice B"), r.get("Choice C"), r.get("Choice D")],
+               _pick(r, "Correct Answer (Letter)"), _pick(r, "Explanation For Correct Answer"))
            for i, r in enumerate(d)]
     return Dataset.from_list(out)
 
