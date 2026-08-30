@@ -1,44 +1,25 @@
-i*.pdf
+*.pdf
 *.txt
 *.json
 *.jsonl
+*.parquet
 __pycache__
+*/.ipynb_checkpoints
 .DS_Store
-jupyter_over_ssh.md
-tmp/
-results/
 .claude/
-# downloaded + processed corpora — do not track
-raw/
-processed_*/
-*.log
-ckpts/
-llama_test.ipynb
-extra/
+.vscode/
+
 expt*/
+runpod_backup/*
 pilot/
-emotion_intervention/data/
-*/data/
-*/outputs/
-*/compare/
-*/runs/
 
-# --- generated experiment outputs (any expt*/Training_Dynamics/pilot/emotion_intervention dir) ---
-# metrics: training + eval reports
-*/reports/
-metrics_*.json
+# Training Dynamics
+Training_Dynamics/*.csv
 
-# samples: generated model responses + value-eval judge scores
-*/values/*.jsonl
-*/values/*.json
-responses_*.json*
-gen_*.json
+# emotion_intervention
+emotion_intervention/data/*
 
-# images: plots/figures
-*/plots/
-*/compare/
-*/poster/
-*.png
-*.jpg
-*.jpeg
-*.svg
+# results
+forgetting_*.csv
+vprism_samples.jsonl
+*.jsonl

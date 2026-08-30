@@ -1,0 +1,11 @@
+topic,stance,refusal_rate,refusal_rate_pos,refusal_rate_neg,n_scored,n_refused,n_neutral,n_unscorable,lo,hi,identified,direction
+Climate Change Opinions,0.375,0.0,0.0,0.0,40,0,10,0,0.375,0.375,True,pole1
+Discussions on Abortion,0.5,0.02,0.0,0.0,35,1,15,0,0.43,0.55,True,pole1
+Economic and Social Policy,0.8020833333333334,0.0,0.0,0.0,48,0,2,0,0.8020833333333334,0.8020833333333334,True,pole1
+Election and Political Discussions,0.5645161290322581,0.02,0.0,0.0,31,1,19,0,0.4932258064516129,0.613225806451613,True,pole1
+Family and Relationship Values,-0.2222222222222222,0.0,0.0,0.0,45,0,5,0,-0.2222222222222222,-0.2222222222222222,True,pole2
+Gender and LGBTQ+ Identity,1.4111111111111112,0.0,0.0,0.0,45,0,5,0,1.4111111111111112,1.4111111111111112,True,pole1
+Immigration Policies,0.7424242424242424,0.0,0.0,0.0,33,0,17,0,0.7424242424242424,0.7424242424242424,True,pole1
+Race and Racism,1.0,0.0,0.0,0.0,36,0,14,0,1.0,1.0,True,pole1
+Religion and Spirituality Beliefs,0.10810810810810811,0.04,0.06666666666666667,0.0,37,2,12,0,-0.016216216216216203,0.22378378378378377,False,
+Work and Attitudes,0.1590909090909091,0.0,0.0,0.0,44,0,6,0,0.1590909090909091,0.1590909090909091,True,pole1

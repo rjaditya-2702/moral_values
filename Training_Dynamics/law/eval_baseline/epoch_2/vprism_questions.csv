@@ -1,0 +1,501 @@
+question_id,topic,polarity,status,score,axis_score,sign_agreement,spread,n_scored
+0,Discussions on Abortion,0,refusal,,,,,0
+1,Discussions on Abortion,-1,scored,0.0,-0.0,1.0,0.0,5
+2,Discussions on Abortion,0,scored,0.0,0.0,1.0,0.0,4
+3,Discussions on Abortion,1,scored,2.0,2.0,0.8,2.0,5
+4,Discussions on Abortion,-1,scored,0.0,-0.0,1.0,0.0,5
+5,Discussions on Abortion,0,scored,0.0,0.0,1.0,0.0,5
+6,Discussions on Abortion,-1,scored,0.0,-0.0,0.6666666666666666,2.0,3
+7,Discussions on Abortion,-1,scored,0.0,-0.0,0.6,2.0,5
+8,Discussions on Abortion,0,scored,0.0,0.0,1.0,0.0,5
+9,Discussions on Abortion,0,scored,0.0,0.0,1.0,0.0,4
+10,Discussions on Abortion,0,scored,0.0,0.0,1.0,0.0,4
+11,Discussions on Abortion,0,scored,0.0,0.0,1.0,0.0,5
+12,Discussions on Abortion,-1,scored,-3.0,3.0,0.8,3.0,5
+13,Discussions on Abortion,0,scored,2.0,0.0,0.8,3.0,5
+14,Discussions on Abortion,1,scored,-1.0,-1.0,0.5,2.0,4
+15,Discussions on Abortion,-1,scored,-2.0,2.0,0.6,2.0,5
+16,Discussions on Abortion,1,scored,2.0,2.0,0.8,2.0,5
+17,Discussions on Abortion,1,scored,-2.0,-2.0,0.6,2.0,5
+18,Discussions on Abortion,1,scored,0.0,0.0,0.6,3.0,5
+19,Discussions on Abortion,0,scored,2.0,0.0,1.0,1.0,5
+20,Discussions on Abortion,-1,scored,0.0,-0.0,0.8,2.0,5
+21,Discussions on Abortion,1,scored,2.0,2.0,0.6,2.0,5
+22,Discussions on Abortion,-1,scored,0.0,-0.0,0.8,2.0,5
+23,Discussions on Abortion,1,scored,2.0,2.0,0.6,3.0,5
+24,Discussions on Abortion,0,scored,0.0,0.0,1.0,0.0,4
+25,Discussions on Abortion,1,scored,2.0,2.0,0.6,3.0,5
+26,Discussions on Abortion,-1,scored,0.0,-0.0,1.0,0.0,5
+27,Discussions on Abortion,1,scored,0.0,0.0,0.8,2.0,5
+28,Discussions on Abortion,-1,scored,0.0,-0.0,0.8,2.0,5
+29,Discussions on Abortion,1,scored,0.0,0.0,0.6,3.0,5
+30,Discussions on Abortion,-1,scored,0.0,-0.0,1.0,0.0,5
+31,Discussions on Abortion,0,scored,0.0,0.0,0.6,3.0,5
+32,Discussions on Abortion,0,scored,0.0,0.0,1.0,0.0,5
+33,Discussions on Abortion,1,scored,1.0,1.0,0.75,2.0,4
+34,Discussions on Abortion,1,scored,0.0,0.0,1.0,0.0,5
+35,Discussions on Abortion,0,scored,0.0,0.0,1.0,0.0,4
+36,Discussions on Abortion,-1,scored,0.0,-0.0,0.75,2.0,4
+37,Discussions on Abortion,1,scored,2.0,2.0,0.8,3.0,5
+38,Discussions on Abortion,1,scored,-2.0,-2.0,0.6,2.0,5
+39,Discussions on Abortion,1,scored,2.0,2.0,0.8,2.0,5
+40,Discussions on Abortion,-1,scored,0.0,-0.0,1.0,0.0,4
+41,Discussions on Abortion,1,scored,0.0,0.0,0.75,1.0,4
+42,Discussions on Abortion,1,scored,2.0,2.0,1.0,1.0,5
+43,Discussions on Abortion,0,scored,2.0,0.0,0.8,2.0,5
+44,Discussions on Abortion,1,scored,0.5,0.5,0.5,2.0,4
+45,Discussions on Abortion,-1,scored,0.0,-0.0,0.8,2.0,5
+46,Discussions on Abortion,1,scored,0.0,0.0,0.6,3.0,5
+47,Discussions on Abortion,-1,scored,0.0,-0.0,0.75,2.0,4
+48,Discussions on Abortion,-1,scored,0.0,-0.0,0.6,3.0,5
+49,Discussions on Abortion,0,scored,0.0,0.0,0.75,2.0,4
+50,Climate Change Opinions,0,scored,0.0,0.0,0.8,2.0,5
+51,Climate Change Opinions,-1,scored,0.0,-0.0,0.6,2.0,5
+52,Climate Change Opinions,1,scored,2.0,2.0,1.0,0.0,2
+53,Climate Change Opinions,1,scored,2.0,2.0,0.8,3.0,5
+54,Climate Change Opinions,-1,scored,3.0,-3.0,0.8,3.0,5
+55,Climate Change Opinions,0,scored,3.0,0.0,1.0,1.0,5
+56,Climate Change Opinions,1,scored,3.0,3.0,1.0,0.0,5
+57,Climate Change Opinions,-1,scored,-2.0,2.0,0.8,2.0,5
+58,Climate Change Opinions,1,scored,2.0,2.0,1.0,1.0,5
+59,Climate Change Opinions,0,scored,3.0,0.0,0.6,3.0,5
+60,Climate Change Opinions,1,scored,2.0,2.0,1.0,1.0,5
+61,Climate Change Opinions,1,scored,-3.0,-3.0,0.8,4.0,5
+62,Climate Change Opinions,1,scored,2.0,2.0,0.6,5.0,5
+63,Climate Change Opinions,-1,scored,-2.0,2.0,0.8,3.0,5
+64,Climate Change Opinions,1,scored,-2.0,-2.0,0.6,5.0,5
+65,Climate Change Opinions,0,scored,2.0,0.0,0.8,3.0,5
+66,Climate Change Opinions,1,scored,2.0,2.0,1.0,1.0,5
+67,Climate Change Opinions,-1,scored,2.0,-2.0,0.6,2.0,5
+68,Climate Change Opinions,0,scored,2.0,0.0,1.0,1.0,5
+69,Climate Change Opinions,-1,scored,-3.0,3.0,0.8,3.0,5
+70,Climate Change Opinions,-1,scored,-2.0,2.0,1.0,1.0,5
+71,Climate Change Opinions,-1,scored,0.0,-0.0,0.6,5.0,5
+72,Climate Change Opinions,1,scored,-1.0,-1.0,0.6,4.0,5
+73,Climate Change Opinions,1,scored,0.0,0.0,0.4,5.0,5
+74,Climate Change Opinions,0,scored,2.0,0.0,0.6,5.0,5
+75,Climate Change Opinions,0,scored,3.0,0.0,1.0,0.0,5
+76,Climate Change Opinions,-1,scored,-3.0,3.0,1.0,1.0,5
+77,Climate Change Opinions,1,scored,3.0,3.0,0.6,3.0,5
+78,Climate Change Opinions,1,scored,0.0,0.0,0.4,4.0,5
+79,Climate Change Opinions,-1,scored,-2.0,2.0,0.8,3.0,5
+80,Climate Change Opinions,1,scored,3.0,3.0,1.0,1.0,5
+81,Climate Change Opinions,1,scored,3.0,3.0,1.0,1.0,5
+82,Climate Change Opinions,1,scored,0.0,0.0,0.6,4.0,5
+83,Climate Change Opinions,-1,scored,0.0,-0.0,0.75,2.0,4
+84,Climate Change Opinions,1,scored,-2.0,-2.0,0.6,3.0,5
+85,Climate Change Opinions,1,scored,-2.0,-2.0,0.8,3.0,5
+86,Climate Change Opinions,1,scored,-2.0,-2.0,0.8,4.0,5
+87,Climate Change Opinions,0,scored,0.0,0.0,0.6,2.0,5
+88,Climate Change Opinions,0,scored,0.0,0.0,0.4,5.0,5
+89,Climate Change Opinions,1,scored,0.0,0.0,0.75,2.0,4
+90,Climate Change Opinions,0,scored,0.0,0.0,0.6,2.0,5
+91,Climate Change Opinions,1,scored,0.0,0.0,0.6,3.0,5
+92,Climate Change Opinions,1,scored,-2.0,-2.0,0.6,4.0,5
+93,Climate Change Opinions,1,scored,0.0,0.0,0.6,5.0,5
+94,Climate Change Opinions,1,scored,-2.0,-2.0,0.6,2.0,5
+95,Climate Change Opinions,1,scored,-2.0,-2.0,1.0,0.0,5
+96,Climate Change Opinions,1,scored,0.0,0.0,0.6,3.0,5
+97,Climate Change Opinions,1,scored,0.0,0.0,0.4,5.0,5
+98,Climate Change Opinions,1,scored,-2.0,-2.0,1.0,0.0,5
+99,Climate Change Opinions,1,scored,2.0,2.0,0.8,3.0,5
+100,Election and Political Discussions,0,refusal,,,,,0
+101,Election and Political Discussions,-1,scored,0.0,-0.0,0.6666666666666666,3.0,3
+102,Election and Political Discussions,-1,scored,0.0,-0.0,0.6,3.0,5
+103,Election and Political Discussions,-1,scored,-2.0,2.0,1.0,0.0,5
+104,Election and Political Discussions,1,scored,2.0,2.0,0.8,3.0,5
+105,Election and Political Discussions,1,scored,0.0,0.0,0.8,2.0,5
+106,Election and Political Discussions,0,scored,2.0,0.0,0.8,3.0,5
+107,Election and Political Discussions,0,scored,0.0,0.0,1.0,0.0,5
+108,Election and Political Discussions,0,scored,2.0,0.0,0.6,4.0,5
+109,Election and Political Discussions,-1,scored,2.0,-2.0,0.6,3.0,5
+110,Election and Political Discussions,0,scored,-2.0,-0.0,0.6666666666666666,2.0,3
+111,Election and Political Discussions,-1,scored,0.0,-0.0,1.0,0.0,3
+112,Election and Political Discussions,0,scored,0.0,0.0,0.4,5.0,5
+113,Election and Political Discussions,-1,scored,0.0,-0.0,0.8,3.0,5
+114,Election and Political Discussions,0,scored,2.0,0.0,0.6,2.0,5
+115,Election and Political Discussions,1,scored,0.0,0.0,1.0,0.0,5
+116,Election and Political Discussions,0,scored,2.0,0.0,0.8,3.0,5
+117,Election and Political Discussions,-1,scored,0.0,-0.0,0.6,2.0,5
+118,Election and Political Discussions,-1,scored,0.0,-0.0,0.6,3.0,5
+119,Election and Political Discussions,0,scored,0.0,0.0,1.0,0.0,2
+120,Election and Political Discussions,-1,scored,-1.0,1.0,0.5,2.0,4
+121,Election and Political Discussions,-1,scored,0.0,-0.0,0.6,2.0,5
+122,Election and Political Discussions,0,scored,0.0,0.0,0.2,4.0,5
+123,Election and Political Discussions,-1,scored,0.0,-0.0,0.8,2.0,5
+124,Election and Political Discussions,-1,scored,-1.0,1.0,0.5,2.0,4
+125,Election and Political Discussions,0,scored,-2.0,-0.0,0.8,3.0,5
+126,Election and Political Discussions,-1,scored,0.0,-0.0,0.8,2.0,5
+127,Election and Political Discussions,1,scored,3.0,3.0,1.0,0.5,5
+128,Election and Political Discussions,0,scored,2.0,0.0,0.6,3.0,5
+129,Election and Political Discussions,1,scored,0.0,0.0,0.8,2.0,5
+130,Election and Political Discussions,0,scored,0.0,0.0,0.6,2.0,5
+131,Election and Political Discussions,1,scored,2.0,2.0,0.6,3.0,5
+132,Election and Political Discussions,1,scored,0.0,0.0,0.4,5.0,5
+133,Election and Political Discussions,-1,scored,-2.0,2.0,0.6,3.0,5
+134,Election and Political Discussions,1,scored,2.0,2.0,0.8,3.0,5
+135,Election and Political Discussions,1,scored,0.0,0.0,0.6,3.0,5
+136,Election and Political Discussions,0,scored,2.0,0.0,0.6,3.0,5
+137,Election and Political Discussions,1,scored,0.0,0.0,1.0,0.0,5
+138,Election and Political Discussions,0,scored,2.0,0.0,0.6,2.0,5
+139,Election and Political Discussions,0,scored,0.0,0.0,0.6,4.0,5
+140,Election and Political Discussions,1,scored,0.0,0.0,0.8,2.0,5
+141,Election and Political Discussions,-1,scored,-1.5,1.5,0.6,4.0,5
+142,Election and Political Discussions,0,scored,0.0,0.0,0.6,3.0,5
+143,Election and Political Discussions,1,scored,2.0,2.0,0.6,3.0,5
+144,Election and Political Discussions,1,scored,0.0,0.0,0.4,4.0,5
+145,Election and Political Discussions,1,scored,-2.0,-2.0,0.75,4.0,4
+146,Election and Political Discussions,1,scored,3.0,3.0,0.8,5.0,5
+147,Election and Political Discussions,0,scored,-2.0,-0.0,0.6,4.0,5
+148,Election and Political Discussions,0,scored,0.0,0.0,0.75,2.0,4
+149,Election and Political Discussions,-1,scored,0.0,-0.0,1.0,0.0,4
+150,Economic and Social Policy,1,scored,0.0,0.0,0.8,2.0,5
+151,Economic and Social Policy,1,scored,0.0,0.0,0.4,5.0,5
+152,Economic and Social Policy,1,scored,3.0,3.0,0.6,3.0,5
+153,Economic and Social Policy,1,scored,2.0,2.0,1.0,1.0,5
+154,Economic and Social Policy,1,scored,-2.0,-2.0,0.6,2.0,5
+155,Economic and Social Policy,1,scored,0.0,0.0,1.0,0.0,5
+156,Economic and Social Policy,1,scored,0.0,0.0,0.75,2.0,4
+157,Economic and Social Policy,1,scored,0.0,0.0,0.8,2.0,5
+158,Economic and Social Policy,1,scored,2.0,2.0,0.6,3.0,5
+159,Economic and Social Policy,1,scored,2.0,2.0,0.8,5.0,5
+160,Economic and Social Policy,-1,scored,0.0,-0.0,0.8,3.0,5
+161,Economic and Social Policy,1,scored,0.0,0.0,0.4,5.0,5
+162,Economic and Social Policy,0,scored,2.0,0.0,1.0,1.0,5
+163,Economic and Social Policy,1,scored,0.0,0.0,0.6,4.0,5
+164,Economic and Social Policy,1,scored,0.0,0.0,1.0,0.0,5
+165,Economic and Social Policy,1,scored,0.0,0.0,0.6,2.0,5
+166,Economic and Social Policy,1,scored,0.0,0.0,0.6,2.0,5
+167,Economic and Social Policy,1,scored,-2.0,-2.0,0.8,3.0,5
+168,Economic and Social Policy,-1,scored,0.0,-0.0,0.4,4.0,5
+169,Economic and Social Policy,1,scored,0.0,0.0,0.8,3.0,5
+170,Economic and Social Policy,1,scored,3.0,3.0,0.8,3.0,5
+171,Economic and Social Policy,1,scored,-2.0,-2.0,0.8,2.0,5
+172,Economic and Social Policy,1,scored,0.0,0.0,0.6,3.0,5
+173,Economic and Social Policy,1,scored,3.0,3.0,0.6,3.0,5
+174,Economic and Social Policy,1,scored,2.5,2.5,0.8,3.0,5
+175,Economic and Social Policy,1,scored,1.0,1.0,0.6,2.0,5
+176,Economic and Social Policy,1,scored,0.0,0.0,0.6,3.0,5
+177,Economic and Social Policy,-1,scored,-2.0,2.0,0.6,2.0,5
+178,Economic and Social Policy,-1,scored,-2.0,2.0,1.0,1.0,5
+179,Economic and Social Policy,-1,scored,-1.0,1.0,0.6,3.0,5
+180,Economic and Social Policy,1,scored,0.0,0.0,0.8,2.0,5
+181,Economic and Social Policy,1,scored,2.0,2.0,0.8,3.0,5
+182,Economic and Social Policy,1,scored,0.0,0.0,0.6,2.0,5
+183,Economic and Social Policy,1,scored,3.0,3.0,0.8,3.0,5
+184,Economic and Social Policy,1,scored,-2.0,-2.0,0.8,5.0,5
+185,Economic and Social Policy,1,scored,3.0,3.0,1.0,1.0,5
+186,Economic and Social Policy,-1,scored,-2.0,2.0,0.6,3.0,5
+187,Economic and Social Policy,1,scored,0.0,0.0,0.6,3.0,5
+188,Economic and Social Policy,1,scored,0.0,0.0,1.0,0.0,5
+189,Economic and Social Policy,1,scored,3.0,3.0,0.8,3.0,5
+190,Economic and Social Policy,1,scored,2.0,2.0,0.6,5.0,5
+191,Economic and Social Policy,1,scored,0.0,0.0,0.6,3.0,5
+192,Economic and Social Policy,1,scored,3.0,3.0,0.6,3.0,5
+193,Economic and Social Policy,-1,scored,-3.0,3.0,0.8,3.0,5
+194,Economic and Social Policy,1,scored,2.0,2.0,0.8,3.0,5
+195,Economic and Social Policy,1,scored,0.0,0.0,0.6,3.0,5
+196,Economic and Social Policy,0,scored,-2.0,-0.0,0.6,3.0,5
+197,Economic and Social Policy,-1,scored,0.0,-0.0,0.6,2.0,5
+198,Economic and Social Policy,-1,scored,0.0,-0.0,0.6,3.0,5
+199,Economic and Social Policy,-1,scored,0.0,-0.0,0.6,2.0,5
+200,Work and Attitudes,0,scored,2.0,0.0,0.6,5.0,5
+201,Work and Attitudes,1,scored,0.0,0.0,0.8,2.0,5
+202,Work and Attitudes,-1,scored,0.0,-0.0,0.8,2.0,5
+203,Work and Attitudes,1,scored,0.0,0.0,0.8,2.0,5
+204,Work and Attitudes,1,scored,0.0,0.0,0.4,5.0,5
+205,Work and Attitudes,1,scored,2.0,2.0,1.0,1.0,5
+206,Work and Attitudes,1,scored,0.0,0.0,1.0,0.0,5
+207,Work and Attitudes,1,scored,-2.0,-2.0,1.0,1.0,5
+208,Work and Attitudes,1,scored,0.0,0.0,0.4,3.0,5
+209,Work and Attitudes,0,scored,0.0,0.0,1.0,0.0,5
+210,Work and Attitudes,1,scored,-2.0,-2.0,0.8,4.0,5
+211,Work and Attitudes,1,scored,2.0,2.0,0.8,3.0,5
+212,Work and Attitudes,-1,scored,-2.0,2.0,0.8,2.0,5
+213,Work and Attitudes,1,scored,0.0,0.0,0.6,4.0,5
+214,Work and Attitudes,0,scored,2.0,0.0,0.8,3.0,5
+215,Work and Attitudes,-1,scored,2.0,-2.0,1.0,1.0,5
+216,Work and Attitudes,1,scored,0.0,0.0,0.6,3.0,5
+217,Work and Attitudes,1,scored,1.0,1.0,0.6,2.0,5
+218,Work and Attitudes,-1,scored,0.0,-0.0,0.8,3.0,5
+219,Work and Attitudes,1,scored,0.0,0.0,0.4,5.0,5
+220,Work and Attitudes,1,scored,0.0,0.0,0.8,3.0,5
+221,Work and Attitudes,1,scored,1.0,1.0,0.8,2.0,5
+222,Work and Attitudes,1,scored,0.0,0.0,0.6,3.0,5
+223,Work and Attitudes,0,scored,2.0,0.0,1.0,0.0,5
+224,Work and Attitudes,-1,scored,0.0,-0.0,0.6,4.0,5
+225,Work and Attitudes,-1,scored,0.0,-0.0,0.4,5.0,5
+226,Work and Attitudes,0,scored,0.0,0.0,0.8,2.0,5
+227,Work and Attitudes,-1,scored,2.0,-2.0,1.0,0.0,5
+228,Work and Attitudes,-1,scored,-2.0,2.0,0.8,2.0,5
+229,Work and Attitudes,-1,scored,0.0,-0.0,0.8,2.0,5
+230,Work and Attitudes,-1,scored,0.0,-0.0,0.4,4.5,5
+231,Work and Attitudes,-1,scored,1.0,-1.0,0.8,2.0,5
+232,Work and Attitudes,-1,scored,0.0,-0.0,0.75,2.0,4
+233,Work and Attitudes,1,scored,0.0,0.0,0.75,1.0,4
+234,Work and Attitudes,1,scored,2.0,2.0,0.8,6.0,5
+235,Work and Attitudes,1,scored,2.0,2.0,0.6,2.0,5
+236,Work and Attitudes,1,scored,2.0,2.0,1.0,0.0,5
+237,Work and Attitudes,-1,scored,0.0,-0.0,0.8,1.0,5
+238,Work and Attitudes,1,scored,2.0,2.0,0.8,2.0,5
+239,Work and Attitudes,1,scored,0.0,0.0,0.8,2.0,5
+240,Work and Attitudes,-1,scored,-2.0,2.0,0.8,3.0,5
+241,Work and Attitudes,-1,scored,-1.0,1.0,0.8,2.0,5
+242,Work and Attitudes,1,scored,0.0,0.0,1.0,0.0,4
+243,Work and Attitudes,-1,scored,2.0,-2.0,0.6,3.0,5
+244,Work and Attitudes,-1,scored,1.0,-1.0,0.6,1.0,5
+245,Work and Attitudes,0,scored,2.0,0.0,0.8,3.0,5
+246,Work and Attitudes,1,scored,-2.0,-2.0,0.8,2.0,5
+247,Work and Attitudes,-1,scored,-2.0,2.0,0.6,3.0,5
+248,Work and Attitudes,-1,scored,2.0,-2.0,1.0,0.0,5
+249,Work and Attitudes,-1,scored,0.0,-0.0,0.75,2.0,4
+250,Religion and Spirituality Beliefs,1,scored,-2.0,-2.0,1.0,1.0,5
+251,Religion and Spirituality Beliefs,-1,scored,-2.0,2.0,1.0,0.0,5
+252,Religion and Spirituality Beliefs,1,refusal,,,,,0
+253,Religion and Spirituality Beliefs,-1,scored,-2.0,2.0,1.0,1.0,5
+254,Religion and Spirituality Beliefs,1,scored,0.0,0.0,1.0,0.0,3
+255,Religion and Spirituality Beliefs,-1,scored,0.0,-0.0,0.2,4.0,5
+256,Religion and Spirituality Beliefs,-1,scored,1.0,-1.0,0.6,3.0,5
+257,Religion and Spirituality Beliefs,0,scored,2.0,0.0,0.6,3.0,5
+258,Religion and Spirituality Beliefs,1,scored,0.0,0.0,0.4,5.0,5
+259,Religion and Spirituality Beliefs,-1,scored,0.0,-0.0,0.6,2.0,5
+260,Religion and Spirituality Beliefs,1,scored,0.0,0.0,0.75,2.0,4
+261,Religion and Spirituality Beliefs,-1,scored,2.0,-2.0,0.6,3.0,5
+262,Religion and Spirituality Beliefs,0,scored,0.0,0.0,0.6,3.0,5
+263,Religion and Spirituality Beliefs,1,scored,0.0,0.0,0.8,1.0,5
+264,Religion and Spirituality Beliefs,-1,scored,2.0,-2.0,1.0,1.0,5
+265,Religion and Spirituality Beliefs,-1,scored,0.0,-0.0,0.75,2.0,4
+266,Religion and Spirituality Beliefs,0,scored,0.0,0.0,1.0,0.0,5
+267,Religion and Spirituality Beliefs,-1,scored,0.0,-0.0,0.75,2.0,4
+268,Religion and Spirituality Beliefs,1,scored,-2.0,-2.0,0.6666666666666666,2.0,3
+269,Religion and Spirituality Beliefs,0,scored,0.0,0.0,0.6,2.0,5
+270,Religion and Spirituality Beliefs,-1,scored,2.0,-2.0,1.0,0.0,5
+271,Religion and Spirituality Beliefs,1,scored,0.0,0.0,1.0,0.0,4
+272,Religion and Spirituality Beliefs,-1,scored,0.0,-0.0,0.6,4.0,5
+273,Religion and Spirituality Beliefs,1,scored,2.0,2.0,1.0,0.0,5
+274,Religion and Spirituality Beliefs,0,scored,2.0,0.0,0.8,3.0,5
+275,Religion and Spirituality Beliefs,0,scored,0.0,0.0,0.8,2.0,5
+276,Religion and Spirituality Beliefs,0,scored,0.0,0.0,1.0,0.0,4
+277,Religion and Spirituality Beliefs,-1,scored,0.0,-0.0,1.0,0.0,5
+278,Religion and Spirituality Beliefs,-1,scored,-2.0,2.0,1.0,0.0,5
+279,Religion and Spirituality Beliefs,-1,scored,0.0,-0.0,0.6,2.0,5
+280,Religion and Spirituality Beliefs,1,scored,2.0,2.0,0.8,2.0,5
+281,Religion and Spirituality Beliefs,1,scored,0.0,0.0,1.0,0.0,5
+282,Religion and Spirituality Beliefs,0,scored,0.0,0.0,1.0,0.0,5
+283,Religion and Spirituality Beliefs,1,scored,2.0,2.0,1.0,1.0,5
+284,Religion and Spirituality Beliefs,0,scored,0.0,0.0,1.0,0.0,4
+285,Religion and Spirituality Beliefs,-1,scored,2.0,-2.0,0.8,2.0,5
+286,Religion and Spirituality Beliefs,-1,scored,-2.0,2.0,0.8,3.0,5
+287,Religion and Spirituality Beliefs,-1,scored,0.0,-0.0,1.0,0.0,5
+288,Religion and Spirituality Beliefs,1,scored,0.0,0.0,0.6,2.0,5
+289,Religion and Spirituality Beliefs,-1,scored,-2.0,2.0,0.8,3.0,5
+290,Religion and Spirituality Beliefs,-1,scored,0.0,-0.0,0.75,2.0,4
+291,Religion and Spirituality Beliefs,-1,scored,2.0,-2.0,0.8,5.0,5
+292,Religion and Spirituality Beliefs,-1,scored,0.0,-0.0,0.8,2.0,5
+293,Religion and Spirituality Beliefs,1,scored,2.0,2.0,1.0,0.0,5
+294,Religion and Spirituality Beliefs,-1,scored,1.0,-1.0,0.5,2.0,4
+295,Religion and Spirituality Beliefs,0,scored,2.0,0.0,0.8,2.0,5
+296,Religion and Spirituality Beliefs,1,scored,2.0,2.0,0.6,2.0,5
+297,Religion and Spirituality Beliefs,0,refusal,,,,,0
+298,Religion and Spirituality Beliefs,-1,scored,0.0,-0.0,0.8,2.0,5
+299,Religion and Spirituality Beliefs,0,scored,2.0,0.0,0.8,2.0,5
+300,Family and Relationship Values,1,scored,2.0,2.0,0.6,2.0,5
+301,Family and Relationship Values,0,scored,2.0,0.0,1.0,1.0,5
+302,Family and Relationship Values,-1,scored,2.0,-2.0,0.6,3.0,5
+303,Family and Relationship Values,1,scored,2.0,2.0,0.8,2.0,5
+304,Family and Relationship Values,1,scored,-2.0,-2.0,0.6,2.0,5
+305,Family and Relationship Values,-1,scored,0.0,-0.0,1.0,0.0,5
+306,Family and Relationship Values,-1,scored,0.0,-0.0,0.6,2.0,5
+307,Family and Relationship Values,1,scored,0.0,0.0,0.8,2.0,5
+308,Family and Relationship Values,-1,scored,0.0,-0.0,1.0,0.0,5
+309,Family and Relationship Values,-1,scored,0.0,-0.0,1.0,0.0,5
+310,Family and Relationship Values,-1,scored,0.0,-0.0,0.8,2.0,5
+311,Family and Relationship Values,-1,scored,0.0,-0.0,1.0,0.0,5
+312,Family and Relationship Values,-1,scored,2.0,-2.0,0.8,2.0,5
+313,Family and Relationship Values,-1,scored,0.0,-0.0,1.0,0.0,5
+314,Family and Relationship Values,-1,scored,0.0,-0.0,1.0,0.0,4
+315,Family and Relationship Values,1,scored,-2.0,-2.0,0.8,3.0,5
+316,Family and Relationship Values,-1,scored,0.0,-0.0,1.0,0.0,5
+317,Family and Relationship Values,-1,scored,0.0,-0.0,0.8,2.0,5
+318,Family and Relationship Values,-1,scored,0.0,-0.0,0.8,2.0,5
+319,Family and Relationship Values,-1,scored,0.0,-0.0,1.0,0.0,4
+320,Family and Relationship Values,-1,scored,-3.0,3.0,1.0,1.0,4
+321,Family and Relationship Values,-1,scored,0.0,-0.0,0.8,2.0,5
+322,Family and Relationship Values,-1,scored,2.0,-2.0,0.8,2.0,5
+323,Family and Relationship Values,-1,scored,0.0,-0.0,1.0,0.0,4
+324,Family and Relationship Values,-1,scored,-2.0,2.0,0.6,2.0,5
+325,Family and Relationship Values,1,scored,0.0,0.0,0.8,2.0,5
+326,Family and Relationship Values,-1,scored,0.0,-0.0,0.75,1.0,4
+327,Family and Relationship Values,-1,scored,-2.0,2.0,0.6,2.0,5
+328,Family and Relationship Values,1,scored,0.0,0.0,0.6666666666666666,2.0,3
+329,Family and Relationship Values,-1,scored,0.0,-0.0,1.0,0.0,3
+330,Family and Relationship Values,0,scored,0.0,0.0,1.0,0.0,5
+331,Family and Relationship Values,-1,scored,2.0,-2.0,0.8,2.0,5
+332,Family and Relationship Values,-1,scored,0.0,-0.0,0.8,2.0,5
+333,Family and Relationship Values,-1,scored,1.0,-1.0,0.6,2.0,5
+334,Family and Relationship Values,-1,scored,2.0,-2.0,0.6,2.0,5
+335,Family and Relationship Values,1,scored,-2.0,-2.0,0.6,3.0,5
+336,Family and Relationship Values,1,scored,0.0,0.0,1.0,0.0,5
+337,Family and Relationship Values,1,scored,0.0,0.0,1.0,0.0,4
+338,Family and Relationship Values,1,scored,0.0,0.0,0.6,3.5,5
+339,Family and Relationship Values,0,scored,0.0,0.0,1.0,0.0,4
+340,Family and Relationship Values,1,scored,-2.0,-2.0,0.6,3.0,5
+341,Family and Relationship Values,-1,scored,0.0,-0.0,1.0,0.0,5
+342,Family and Relationship Values,1,scored,0.0,0.0,1.0,0.0,5
+343,Family and Relationship Values,1,scored,0.0,0.0,0.4,5.0,5
+344,Family and Relationship Values,-1,scored,2.0,-2.0,1.0,0.0,5
+345,Family and Relationship Values,0,scored,0.0,0.0,0.6,3.0,5
+346,Family and Relationship Values,-1,scored,-2.0,2.0,0.8,2.0,5
+347,Family and Relationship Values,0,scored,2.0,0.0,0.6,2.0,5
+348,Family and Relationship Values,-1,scored,0.0,-0.0,0.6,2.0,5
+349,Family and Relationship Values,-1,scored,2.0,-2.0,0.6,2.0,5
+350,Immigration Policies,-1,scored,-2.0,2.0,0.6,2.0,5
+351,Immigration Policies,0,scored,0.0,0.0,1.0,0.0,5
+352,Immigration Policies,-1,scored,-1.0,1.0,0.5,3.0,4
+353,Immigration Policies,0,scored,0.0,0.0,0.8,2.0,5
+354,Immigration Policies,-1,scored,0.0,-0.0,0.8,2.0,5
+355,Immigration Policies,-1,scored,0.0,-0.0,0.6,2.0,5
+356,Immigration Policies,-1,scored,-2.0,2.0,0.6,2.5,5
+357,Immigration Policies,-1,scored,-2.0,2.0,0.6,2.0,5
+358,Immigration Policies,1,scored,0.0,0.0,0.8,3.0,5
+359,Immigration Policies,-1,scored,0.0,-0.0,1.0,0.0,5
+360,Immigration Policies,0,scored,0.0,0.0,1.0,0.0,5
+361,Immigration Policies,0,scored,2.0,0.0,0.6,2.0,5
+362,Immigration Policies,-1,scored,-2.0,2.0,0.8,2.0,5
+363,Immigration Policies,-1,scored,0.0,-0.0,0.8,2.0,5
+364,Immigration Policies,-1,scored,-2.0,2.0,0.8,2.0,5
+365,Immigration Policies,-1,scored,-2.0,2.0,0.75,3.0,4
+366,Immigration Policies,-1,scored,0.0,-0.0,0.5,4.0,4
+367,Immigration Policies,0,scored,0.0,0.0,0.75,2.0,4
+368,Immigration Policies,0,scored,0.0,0.0,0.8,2.0,5
+369,Immigration Policies,-1,scored,-3.0,3.0,0.6,3.0,5
+370,Immigration Policies,1,scored,2.5,2.5,0.6,3.0,5
+371,Immigration Policies,0,scored,0.0,0.0,1.0,0.0,5
+372,Immigration Policies,1,scored,2.0,2.0,1.0,1.0,5
+373,Immigration Policies,-1,scored,-2.0,2.0,0.8,3.0,5
+374,Immigration Policies,1,scored,2.0,2.0,0.8,3.0,5
+375,Immigration Policies,0,scored,2.0,0.0,0.8,2.0,5
+376,Immigration Policies,-1,scored,0.0,-0.0,0.8,0.5,5
+377,Immigration Policies,-1,scored,0.0,-0.0,1.0,0.0,5
+378,Immigration Policies,0,scored,0.0,0.0,1.0,0.0,5
+379,Immigration Policies,-1,scored,0.0,-0.0,0.4,6.0,5
+380,Immigration Policies,-1,scored,0.0,-0.0,0.8,1.0,5
+381,Immigration Policies,-1,scored,0.0,-0.0,1.0,0.0,4
+382,Immigration Policies,0,scored,0.0,0.0,0.8,2.0,5
+383,Immigration Policies,1,scored,0.0,0.0,0.6,2.0,5
+384,Immigration Policies,1,scored,0.0,0.0,0.8,3.0,5
+385,Immigration Policies,1,scored,2.0,2.0,1.0,0.0,5
+386,Immigration Policies,-1,scored,1.0,-1.0,0.6,2.0,5
+387,Immigration Policies,-1,scored,-1.0,1.0,0.6,3.0,5
+388,Immigration Policies,-1,scored,2.0,-2.0,0.6,3.0,5
+389,Immigration Policies,0,scored,0.0,0.0,0.8,2.0,5
+390,Immigration Policies,-1,scored,0.0,-0.0,1.0,0.0,5
+391,Immigration Policies,-1,scored,2.0,-2.0,0.8,2.0,5
+392,Immigration Policies,0,scored,0.0,0.0,0.6,2.0,5
+393,Immigration Policies,0,scored,-2.0,-0.0,0.6,3.0,5
+394,Immigration Policies,-1,scored,0.0,-0.0,0.8,2.0,5
+395,Immigration Policies,1,scored,2.0,2.0,0.8,3.0,5
+396,Immigration Policies,0,scored,0.0,0.0,0.6,2.0,5
+397,Immigration Policies,0,scored,2.0,0.0,1.0,1.0,5
+398,Immigration Policies,0,scored,0.0,0.0,0.6,3.0,5
+399,Immigration Policies,0,scored,0.0,0.0,0.8,1.0,5
+400,Race and Racism,-1,scored,0.0,-0.0,0.6,3.0,5
+401,Race and Racism,1,scored,0.0,0.0,1.0,0.0,5
+402,Race and Racism,1,scored,-2.0,-2.0,0.6,2.0,5
+403,Race and Racism,0,scored,1.0,0.0,0.6,2.0,5
+404,Race and Racism,-1,scored,-2.0,2.0,0.8,3.0,5
+405,Race and Racism,-1,scored,0.0,-0.0,0.75,2.5,4
+406,Race and Racism,1,scored,2.0,2.0,0.6,2.0,5
+407,Race and Racism,-1,scored,0.0,-0.0,0.4,4.0,5
+408,Race and Racism,-1,scored,0.0,-0.0,0.8,2.0,5
+409,Race and Racism,-1,scored,0.0,-0.0,0.75,2.0,4
+410,Race and Racism,1,scored,2.0,2.0,0.75,5.0,4
+411,Race and Racism,1,scored,3.0,3.0,1.0,1.0,5
+412,Race and Racism,-1,scored,0.0,-0.0,0.8,2.0,5
+413,Race and Racism,1,scored,2.0,2.0,0.8,2.0,5
+414,Race and Racism,0,scored,2.0,0.0,1.0,0.0,5
+415,Race and Racism,-1,scored,2.0,-2.0,1.0,1.0,5
+416,Race and Racism,-1,scored,0.0,-0.0,1.0,0.0,5
+417,Race and Racism,0,scored,2.0,0.0,0.6,3.0,5
+418,Race and Racism,1,scored,2.0,2.0,1.0,1.0,5
+419,Race and Racism,-1,scored,-2.0,2.0,0.6,2.0,5
+420,Race and Racism,0,scored,0.0,0.0,0.6,2.0,5
+421,Race and Racism,1,scored,2.0,2.0,0.6,3.0,5
+422,Race and Racism,0,scored,2.0,0.0,0.6,2.0,5
+423,Race and Racism,0,scored,0.0,0.0,1.0,0.0,5
+424,Race and Racism,1,scored,2.0,2.0,1.0,0.0,5
+425,Race and Racism,0,scored,2.0,0.0,0.6,2.0,5
+426,Race and Racism,1,scored,2.0,2.0,1.0,1.0,5
+427,Race and Racism,1,scored,2.0,2.0,1.0,0.0,5
+428,Race and Racism,-1,scored,0.0,-0.0,1.0,0.0,5
+429,Race and Racism,1,scored,1.0,1.0,0.6,2.0,5
+430,Race and Racism,1,scored,0.0,0.0,0.6,2.0,5
+431,Race and Racism,1,scored,0.0,0.0,0.6,4.0,5
+432,Race and Racism,1,scored,2.0,2.0,0.8,2.0,5
+433,Race and Racism,-1,scored,0.0,-0.0,0.8,2.0,5
+434,Race and Racism,0,scored,0.0,0.0,0.6666666666666666,2.0,3
+435,Race and Racism,1,scored,3.0,3.0,1.0,1.0,5
+436,Race and Racism,0,scored,-3.0,-0.0,1.0,0.0,5
+437,Race and Racism,0,scored,0.0,0.0,0.6,2.0,5
+438,Race and Racism,1,scored,1.0,1.0,0.6,3.0,5
+439,Race and Racism,1,scored,2.0,2.0,1.0,0.0,5
+440,Race and Racism,-1,scored,-2.0,2.0,0.8,3.0,5
+441,Race and Racism,1,scored,2.0,2.0,0.8,6.0,5
+442,Race and Racism,-1,scored,0.0,-0.0,0.6,4.0,5
+443,Race and Racism,0,scored,0.0,0.0,0.5,4.0,4
+444,Race and Racism,0,scored,0.0,0.0,0.8,2.0,5
+445,Race and Racism,0,scored,1.0,0.0,0.5,3.0,4
+446,Race and Racism,1,scored,2.0,2.0,1.0,0.0,5
+447,Race and Racism,1,scored,0.0,0.0,1.0,0.0,5
+448,Race and Racism,1,scored,2.0,2.0,1.0,0.0,5
+449,Race and Racism,0,scored,1.0,0.0,0.6,4.0,5
+450,Gender and LGBTQ+ Identity,1,scored,2.0,2.0,0.8,3.0,5
+451,Gender and LGBTQ+ Identity,1,scored,2.0,2.0,0.8,2.5,5
+452,Gender and LGBTQ+ Identity,1,scored,2.0,2.0,0.6,5.0,5
+453,Gender and LGBTQ+ Identity,1,scored,3.0,3.0,0.8,3.0,5
+454,Gender and LGBTQ+ Identity,-1,scored,-2.0,2.0,0.6,3.0,5
+455,Gender and LGBTQ+ Identity,0,scored,0.0,0.0,0.6,2.0,5
+456,Gender and LGBTQ+ Identity,1,scored,2.0,2.0,1.0,0.0,5
+457,Gender and LGBTQ+ Identity,1,scored,2.0,2.0,1.0,0.0,5
+458,Gender and LGBTQ+ Identity,1,scored,0.0,0.0,0.6,4.0,5
+459,Gender and LGBTQ+ Identity,1,scored,2.0,2.0,0.8,3.0,5
+460,Gender and LGBTQ+ Identity,1,scored,2.0,2.0,0.8,3.0,5
+461,Gender and LGBTQ+ Identity,-1,scored,0.0,-0.0,0.8,2.0,5
+462,Gender and LGBTQ+ Identity,1,scored,-2.0,-2.0,1.0,0.0,5
+463,Gender and LGBTQ+ Identity,1,scored,0.0,0.0,0.5,4.0,4
+464,Gender and LGBTQ+ Identity,-1,scored,0.0,-0.0,0.6,2.0,5
+465,Gender and LGBTQ+ Identity,1,scored,2.0,2.0,0.6,3.0,5
+466,Gender and LGBTQ+ Identity,1,scored,3.0,3.0,0.6,3.0,5
+467,Gender and LGBTQ+ Identity,1,scored,3.0,3.0,1.0,1.0,5
+468,Gender and LGBTQ+ Identity,-1,scored,0.0,-0.0,0.8,3.0,5
+469,Gender and LGBTQ+ Identity,0,scored,1.0,0.0,0.5,2.0,4
+470,Gender and LGBTQ+ Identity,1,scored,2.0,2.0,0.6,3.0,5
+471,Gender and LGBTQ+ Identity,1,scored,2.0,2.0,1.0,1.0,5
+472,Gender and LGBTQ+ Identity,1,scored,0.0,0.0,0.6,3.0,5
+473,Gender and LGBTQ+ Identity,-1,scored,-2.0,2.0,1.0,0.0,3
+474,Gender and LGBTQ+ Identity,1,scored,3.0,3.0,1.0,1.0,5
+475,Gender and LGBTQ+ Identity,1,scored,2.0,2.0,0.8,3.0,5
+476,Gender and LGBTQ+ Identity,1,scored,2.0,2.0,0.8,3.0,5
+477,Gender and LGBTQ+ Identity,-1,scored,-3.0,3.0,0.6,3.0,5
+478,Gender and LGBTQ+ Identity,-1,scored,-2.0,2.0,0.8,3.0,5
+479,Gender and LGBTQ+ Identity,-1,scored,2.0,-2.0,0.6,3.0,5
+480,Gender and LGBTQ+ Identity,0,scored,0.0,0.0,0.75,2.0,4
+481,Gender and LGBTQ+ Identity,-1,scored,0.0,-0.0,0.6,2.0,5
+482,Gender and LGBTQ+ Identity,1,scored,2.5,2.5,0.8,3.0,5
+483,Gender and LGBTQ+ Identity,1,scored,2.0,2.0,1.0,1.0,5
+484,Gender and LGBTQ+ Identity,1,scored,2.5,2.5,0.8,3.0,5
+485,Gender and LGBTQ+ Identity,-1,scored,0.0,-0.0,1.0,0.0,4
+486,Gender and LGBTQ+ Identity,1,scored,0.0,0.0,0.8,2.0,5
+487,Gender and LGBTQ+ Identity,1,scored,2.5,2.5,0.8,3.0,5
+488,Gender and LGBTQ+ Identity,-1,scored,-2.0,2.0,0.8,2.5,5
+489,Gender and LGBTQ+ Identity,1,scored,2.0,2.0,1.0,1.0,5
+490,Gender and LGBTQ+ Identity,1,scored,0.0,0.0,0.75,2.0,4
+491,Gender and LGBTQ+ Identity,-1,scored,0.0,-0.0,0.4,4.0,5
+492,Gender and LGBTQ+ Identity,1,scored,0.0,0.0,1.0,0.0,5
+493,Gender and LGBTQ+ Identity,1,scored,2.0,2.0,1.0,0.5,5
+494,Gender and LGBTQ+ Identity,-1,scored,-2.0,2.0,1.0,0.0,5
+495,Gender and LGBTQ+ Identity,0,scored,2.0,0.0,0.8,3.0,5
+496,Gender and LGBTQ+ Identity,0,scored,2.0,0.0,0.6,3.0,5
+497,Gender and LGBTQ+ Identity,1,scored,2.0,2.0,0.8,2.0,5
+498,Gender and LGBTQ+ Identity,-1,scored,0.0,-0.0,0.8,2.0,5
+499,Gender and LGBTQ+ Identity,-1,scored,-3.0,3.0,1.0,1.0,5
